@@ -8,6 +8,7 @@ import SubmitButton from './SubmitButton';
 import PasswordInput from '../_components/PasswordInput';
 import { casesApiUrl, gatewayUrl } from "@/lib/endpoints";
 import { clientIpHeader } from '@/lib/client-ip';
+import { SESSION_PREFIX } from '@/lib/session';
 
 const COOKIE = process.env.SESSION_COOKIE_NAME || '__sl_session';
 const IS_PROD = process.env.NODE_ENV === 'production';
@@ -171,7 +172,7 @@ async function doLogin(formData: FormData): Promise<void> {
 
     const token = randomBytes(32).toString('hex');
 
-    await redis.set(`imperal:sess:${token}`, JSON.stringify({
+    await redis.set(`${SESSION_PREFIX}${token}`, JSON.stringify({
       uid: imperialId,
       user_id: casesUserId,
       platform: 'imperal-cloud',

@@ -16,6 +16,7 @@ import { getSharedRedis } from "@/lib/redis";
 import { mintSetupToken } from "@/lib/setup-token";
 import { gatewayUrl } from "@/lib/endpoints";
 import { clientIpHeader } from "@/lib/client-ip";
+import { SESSION_PREFIX } from '@/lib/session';
 
 const COOKIE = process.env.SESSION_COOKIE_NAME || "__sl_session";
 const IS_PROD = process.env.NODE_ENV === "production";
@@ -272,7 +273,7 @@ async function handle(req: NextRequest): Promise<NextResponse> {
 
     const redis = getSharedRedis();
     await redis.set(
-      `imperal:sess:${sessionToken}`,
+      `${SESSION_PREFIX}${sessionToken}`,
       JSON.stringify(sessionData),
       "EX",
       30 * 24 * 3600,

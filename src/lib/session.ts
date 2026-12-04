@@ -1,4 +1,5 @@
-const SESSION_PREFIX = process.env.SESSION_REDIS_PREFIX || 'imperal:sess:';
+// One prefix for every session key, written and read: the login and the SSO exchange write with it too.
+export const SESSION_PREFIX = process.env.SESSION_REDIS_PREFIX || 'imperal:sess:';
 import { cookies } from 'next/headers';
 import { cache } from 'react';
 import Redis from 'ioredis';
