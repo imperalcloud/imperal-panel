@@ -1,0 +1,393 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+@import "@imperal/design-tokens";
+@import "@imperal/ui-kit/styles.css";
+@source "../../src/**/*.{ts,tsx}";
+
+/* ── Imperal Markdown — premium, token-driven, light+dark correct ───────── */
+.imp-markdown {
+  --tw-prose-body: var(--imp-color-text);
+  --tw-prose-headings: var(--imp-color-text);
+  --tw-prose-bold: var(--imp-color-text);
+  --tw-prose-links: var(--imp-color-primary);
+  --tw-prose-quotes: var(--imp-color-text-muted);
+  --tw-prose-code: var(--imp-color-text);
+  --tw-prose-bullets: var(--imp-color-text-subtle);
+  --tw-prose-counters: var(--imp-color-text-subtle);
+  --tw-prose-hr: var(--imp-color-border-subtle);
+  --tw-prose-th-borders: var(--imp-color-border-subtle);
+  --tw-prose-td-borders: var(--imp-color-border-subtle);
+}
+/* Kill prose's inline-code backtick pseudo-quotes (we render code ourselves) */
+.imp-markdown :where(code):not(:where([class~="not-prose"] *))::before,
+.imp-markdown :where(code):not(:where([class~="not-prose"] *))::after { content: none; }
+/* Docs-style hairline under top headings — the "premium" cue inside the bubble */
+.imp-markdown :where(h1, h2):not(:where([class~="not-prose"] *)) {
+  border-bottom: 1px solid var(--imp-color-border-subtle);
+  padding-bottom: 0.25rem;
+}
+/* GFM task-list checkboxes */
+.imp-markdown input[type="checkbox"] {
+  width: 0.95rem; height: 0.95rem; margin-right: 0.45rem;
+  accent-color: var(--imp-color-primary); vertical-align: middle;
+}
+.imp-markdown li.task-list-item { list-style: none; margin-inline-start: -1.1rem; }
+
+/* ── Tailwind v4 cursor restore ──────────────────────────────────────── */
+/* Tailwind v4 preflight sets `cursor: default` on <button>. Restore the
+   conventional pointer for every non-disabled interactive element.
+   Plain top-level rule so the Tailwind v4 PostCSS pipeline cannot strip it
+   the way it stripped the previous @layer base attempt. !important is
+   intentional: it beats preflight without forcing every callsite to add
+   `cursor-pointer`. Disabled states still use `cursor-not-allowed`/
+   `disabled:cursor-not-allowed` utilities, which themselves carry !important
+   in Tailwind, so this rule does not break disabled UX. */
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+summary,
+label[for] {
+  cursor: pointer !important;
+}
+
+@keyframes suggest-fade-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+body {
+  background: var(--imp-color-surface-0);
+  color: var(--imp-color-text);
+  font-family: var(--imp-font-sans);
+}
+
+/* ── Chat animation keyframes ────────────────────── */
+
+@keyframes status-fade-out {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(-4px); }
+}
+
+@keyframes status-fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes indicator-appear {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes indicator-disappear {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.98); }
+}
+
+@keyframes bounce-dot {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes pill-fade-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes toolbar-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes drawer-slide-in {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes drawer-slide-out {
+  from { transform: translateX(0); }
+  to { transform: translateX(-100%); }
+}
+
+@keyframes panel-sheet-slide-in {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes panel-sheet-slide-out {
+  from { transform: translateX(0); }
+  to { transform: translateX(100%); }
+}
+
+@keyframes overlay-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ── Mobile safe area ────────────────────────────── */
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* ── Smooth scrolling for chat ───────────────────── */
+
+.chat-scroll {
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ── Utility: overflow-wrap anywhere ─────────────── */
+
+.break-anywhere {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* ── System scrollbar — ultra-thin, theme-aware ─────
+ *
+ * WRAPPED IN `@layer base`, AND THAT WRAPPER IS THE WHOLE POINT.
+ *
+ * These rules used to sit outside any layer. Unlayered CSS beats EVERY
+ * layered rule in the cascade regardless of specificity, and Tailwind v4 puts
+ * `@utility` declarations in the `utilities` layer -- so `scrollbar-none`
+ * lost to `*::-webkit-scrollbar` every single time. The category rail carried
+ * the class, the class was correct, and a scrollbar was drawn anyway: a fix
+ * that could never work no matter how many times it was applied.
+ *
+ * In `base`, these stay the default for everything while any utility can
+ * still override them. Fixes the launchpad rail and every other opted-out
+ * scroller at once, rather than papering over one call site.
+ */
+@layer base {
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--imp-scrollbar-thumb) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--imp-scrollbar-thumb);
+  border-radius: 4px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--imp-scrollbar-thumb-hover);
+}
+
+} /* end @layer base — the utility below MUST stay outside it, or it would
+     land in the same layer it needs to beat. */
+
+/* Opt OUT of the thin scrollbar above, for rails that are scrolled by drag,
+   wheel or keyboard rather than by grabbing a bar -- the launchpad's category
+   strip is the first. Even a 4px track steals height from a single-line rail
+   and clips the rounded ends of the pills sitting in it. Tailwind v4 has no
+   built-in for this, so it is declared as a real utility rather than smuggled
+   in as an arbitrary value at each call site. */
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+
+/* ── Auth background (HiveAtmosphere) — ported from imperal.io hero ─────── */
+@keyframes hero-flow {
+  0%   { offset-distance: 0%;   opacity: 0; }
+  10%  { opacity: 1; }
+  90%  { opacity: 1; }
+  100% { offset-distance: 100%; opacity: 0; }
+}
+.hero-traffic { position: absolute; inset: 0; pointer-events: none; }
+.hero-packet {
+  position: absolute; left: 0; top: 0;
+  height: 9px; width: 9px; border-radius: 9999px;
+  background: radial-gradient(circle, rgb(226 240 255 / 0.98) 0%, rgb(96 165 250 / 0.95) 26%, rgb(59 130 246 / 0.5) 52%, transparent 74%);
+  opacity: 0.6;
+  offset-rotate: 0deg;
+  animation: hero-flow var(--dur, 9s) linear infinite;
+  animation-delay: var(--delay, 0s);
+}
+.hero-glow {
+  position: absolute; left: 0; top: 0;
+  height: 17rem; width: 17rem; margin-left: -8.5rem; margin-top: -8.5rem;
+  border-radius: 9999px; pointer-events: none; opacity: 0;
+  background: radial-gradient(circle, rgb(186 213 255 / 0.05) 0%, rgb(186 213 255 / 0.02) 40%, transparent 66%);
+  transition: opacity 500ms ease;
+  transform: translate(var(--mx, 50vw), var(--my, 50vh));
+}
+.hero-glow[data-active="true"] { opacity: 1; }
+.atmos-paused .hero-packet { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .hero-packet { animation: none; opacity: 0.5; }
+}
+
+/* ── Voice recorder waveform fallback (no Web Audio) ─────────── */
+@keyframes voice-pulse {
+  0%, 100% { transform: scaleY(0.35); }
+  50%      { transform: scaleY(1); }
+}
+.animate-voice-pulse {
+  transform-origin: center;
+  animation: voice-pulse 0.9s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-voice-pulse { animation: none; }
+}
+
+
+/* Composer connector menu + Connect-Telegram modal entrance animations */
+@keyframes popIn {
+  from { opacity: 0; transform: scale(0.96) translateY(4px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+
+/* ── The composer: a raised field, not a fenced-off one ──────────────────
+ *
+ * The prompt used to be separated from the conversation by a hairline across
+ * the whole window. It read as a lid: the field felt penned in underneath a
+ * rule rather than offered. The border is gone; what replaces it is the
+ * field's OWN elevation, so the composer sits ON the page and is the
+ * brightest, most obviously-clickable object on screen.
+ *
+ * WHY PLAIN CSS AND NOT `shadow-[var(--imp-shadow-md)]`.
+ * That arbitrary utility did not survive the build: computed style came back
+ * as transparent Tailwind placeholders (0 0 0 0 rgba(0,0,0,0)) and the field
+ * rendered dead flat. These rules are unlayered, so they beat `.field-chrome`
+ * from @imperal/design-tokens (which lives in @layer utilities) without an
+ * !important anywhere -- unlayered styles always win over layered ones.
+ *
+ * Every value is a token: this re-tints with an agency's brand colour and
+ * flips correctly between light and dark.
+ */
+.composer-field {
+  box-shadow: var(--imp-shadow-md);
+  transition:
+    box-shadow var(--imp-duration-normal) ease,
+    border-color var(--imp-duration-normal) ease,
+    transform var(--imp-duration-normal) ease;
+}
+.composer-field:hover {
+  box-shadow: var(--imp-shadow-lg);
+}
+/* Focus: the field lifts, the shadow deepens and a brand-tinted halo appears.
+ * `ring` is drawn with an inset box-shadow layer rather than outline so it
+ * hugs the 1.25rem radius exactly. */
+.composer-field:focus-within {
+  border-color: var(--imp-color-primary);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--imp-color-primary) 22%, transparent),
+    var(--imp-shadow-lg);
+  transform: translateY(-1px);
+}
+/* Drag-and-drop target: same language, louder. */
+.composer-field.is-drop-target {
+  border-color: var(--imp-color-primary);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--imp-color-primary) 32%, transparent),
+    var(--imp-shadow-xl);
+}
+@media (prefers-reduced-motion: reduce) {
+  .composer-field,
+  .composer-field:focus-within { transition: none; transform: none; }
+}
+
+/* ── Kinetic Glassmorphism & Spring Physics (ICNLI OS) ────────── */
+@keyframes orb-pulse-zeno {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.4), inset 0 0 8px rgba(96, 165, 250, 0.3);
+  }
+  50% {
+    transform: scale(1.06);
+    box-shadow: 0 0 16px 3px rgba(139, 92, 246, 0.35), inset 0 0 12px rgba(192, 132, 252, 0.45);
+  }
+}
+
+@keyframes orb-stroboscopic {
+  0% { opacity: 0.85; filter: hue-rotate(0deg); }
+  25% { opacity: 1; filter: hue-rotate(45deg); }
+  50% { opacity: 0.9; filter: hue-rotate(90deg); }
+  75% { opacity: 1; filter: hue-rotate(135deg); }
+  100% { opacity: 0.85; filter: hue-rotate(180deg); }
+}
+
+@keyframes spring-pop {
+  0% {
+    transform: scale(0.94) translateY(6px);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.015) translateY(-1px);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+.animate-spring-pop {
+  animation: spring-pop 0.28s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+}
+
+.animate-orb-zeno {
+  animation: orb-pulse-zeno 3s ease-in-out infinite;
+}
+
+.animate-orb-focus {
+  animation: orb-stroboscopic 1.5s linear infinite, orb-pulse-zeno 1.2s ease-in-out infinite;
+}
+
+.glass-panel {
+  background: rgba(14, 16, 23, 0.72) !important;
+  backdrop-filter: blur(20px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 0 12px 40px -8px rgba(0, 0, 0, 0.65), inset 0 1px 0 0 rgba(255, 255, 255, 0.1) !important;
+}
+
+.glass-panel-elevated {
+  background: rgba(18, 20, 29, 0.82) !important;
+  backdrop-filter: blur(24px) saturate(190%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(190%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.8), inset 0 1px 0 0 rgba(255, 255, 255, 0.15) !important;
+}
+
+/* ── Hardware-Accelerated Kinetic Sidebar & Smooth Scrolling ── */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+[data-shell-rail] {
+  background: linear-gradient(180deg, var(--imp-color-surface-0) 0%, color-mix(in srgb, var(--imp-color-surface-0) 90%, black) 100%);
+  position: relative;
+}
+
+[data-shell-rail]::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 1px;
+  height: 100%;
+  background: linear-gradient(180deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.03) 50%, rgba(255,255,255,0.06) 100%);
+  pointer-events: none;
+}
+
+

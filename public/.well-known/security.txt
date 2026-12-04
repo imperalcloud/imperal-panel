@@ -1,0 +1,12 @@
+# Imperal Cloud — Security Disclosure Policy (RFC 9116)
+# Imperal — The Ecosystem for AI, Agents, and People.
+#
+# Platform security capabilities include two-step action consent,
+# vault-held secrets, role-based access control, PII redaction,
+# and structured activity auditing.
+
+Contact: mailto:support@imperal.io
+Expires: 2027-12-04T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://panel.imperal.io/.well-known/security.txt
+Policy: https://github.com/imperalcloud/imperal-panel/blob/main/SECURITY.md
