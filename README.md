@@ -121,6 +121,7 @@ npm start
 - **Two-step consent:** High-impact, destructive, external, and billing actions require explicit confirmation through interactive approval cards.
 - **Vault-held secrets:** User LLM keys and extension secrets are write-only from the browser and never returned in plaintext to client JavaScript.
 - **Audit trail and redaction:** Account actions, approvals, settings updates, and tool invocations are logged with PII and secret redaction.
+- **Post-quantum cryptography:** for the network and for access credentials and tokens - our own Sovereign Wire protocol and Vault-based certificate authority.
 - **Vulnerability disclosure:** Report security issues privately to `support@imperal.io`; see [SECURITY.md](SECURITY.md) and [`/.well-known/security.txt`](public/.well-known/security.txt).
 
 ---

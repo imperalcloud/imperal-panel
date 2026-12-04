@@ -36,6 +36,8 @@ Please include:
 
 Imperal Panel exposes and enforces user-facing security controls across the Imperal Cloud workspace:
 
+- **Post-quantum hardened network:** Sovereign Wire, our own protocol.
+- **Post-quantum protection of access credentials and tokens:** our own Vault-based certificate authority.
 - **Two-Step Consent & Approval Gates:** High-impact, destructive, external, and billing-related actions require explicit user confirmation through interactive approval cards before execution.
 - **Vault-Held Secrets:** User API keys (including Bring Your Own LLM credentials) and extension secrets are write-only from the browser, encrypted at rest in a dedicated secret vault, and never sent back in plaintext to client-side JavaScript.
 - **Comprehensive Audit Trail:** Account actions, approvals, settings updates, and tool invocations are recorded in an auditable activity log.

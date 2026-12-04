@@ -4,6 +4,11 @@
 # Platform security capabilities include two-step action consent,
 # vault-held secrets, role-based access control, PII redaction,
 # and structured activity auditing.
+#
+# Cryptography: post-quantum protection of the Imperal Cloud network
+# (Sovereign Wire, our own protocol: X25519 key agreement hardened with
+# a 256-bit pre-shared key in key derivation, with key ratcheting) and
+# of access credentials and tokens (our own Vault-based certificate authority).
 
 Contact: mailto:support@imperal.io
 Expires: 2027-12-04T00:00:00.000Z

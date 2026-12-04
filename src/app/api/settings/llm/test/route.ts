@@ -1,30 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSession } from '@/lib/session';
-import { gwPost } from '@/lib/auth-gateway';
+import { proxyByollmGateway, resolveActingUser } from '@/lib/byollm-proxy';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+  const auth = await resolveActingUser();
+  if (auth.error) return auth.error;
 
-  let body: any;
+  let body: unknown;
   try {
     body = await req.json();
   } catch {
-    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
+    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return NextResponse.json({ error: 'Expected JSON object payload' }, { status: 400 });
   }
 
-  try {
-    // Auth Gateway expects ConfigUpdateRequest with {config: {...}}
-    const res = await gwPost('/v1/internal/config/llm/test', { config: body });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      return NextResponse.json({ error: err.detail || 'Test failed' }, { status: res.status });
-    }
-    const data = await res.json();
-    return NextResponse.json(data);
-  } catch (e: any) {
-    return NextResponse.json({ error: e.message || 'Server error' }, { status: 500 });
-  }
+  return proxyByollmGateway('/v1/me/llm/test', auth.userId, {
+    method: 'POST',
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(25000),
+  });
 }

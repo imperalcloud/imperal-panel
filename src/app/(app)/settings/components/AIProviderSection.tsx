@@ -1,787 +1,1100 @@
 'use client';
-import { useState, useEffect, useCallback } from 'react';
-import { useEvent } from '@/lib/use-events';
 
-// ── Types ────────────────────────────────────────────────────────────────────
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Cpu,
+  KeyRound,
+  Layers,
+  RefreshCw,
+  RotateCcw,
+  Shield,
+  ShieldAlert,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+} from 'lucide-react';
+import { ActionProgress, Field, InlineError, Skeleton } from '@imperal/ui-kit';
+import { useToast } from '@/components/ui/Toast';
+import {
+  BYOLLM_PROVIDERS,
+  PROVIDER_BY_ID,
+  REASONING_EFFORT_OPTIONS,
+  SLOT_DEFINITIONS,
+  defaultByollmConfig,
+  describeTestError,
+  normalizeByollmConfig,
+  type AnswerCheckerMode,
+  type ByollmCatalogModel,
+  type ByollmConfig,
+  type ByollmModelsResponse,
+  type ByollmProviderId,
+  type ByollmTestResponse,
+  type ByollmUsageStats,
+  type FallbackMode,
+  type ReasoningEffort,
+} from './byollm/byollmMeta';
+import { ModelPicker } from './byollm/ModelPicker';
+import { ProviderConnectPanel } from './byollm/ProviderConnectPanel';
 
-type Provider = 'anthropic' | 'openai' | 'google' | 'custom';
+type SubTab = 'providers' | 'models' | 'fallback';
 
-interface PurposeConfig {
-  model: string;
-  tool_choice?: 'auto' | 'required' | 'none';
+interface AIProviderSectionProps {
+  userId?: string;
 }
 
-interface LlmConfig {
-  enabled: boolean;            // true = BYOLLM, false = platform default
-  provider?: Provider;
-  api_key?: string;
-  model?: string;
-  base_url?: string;           // custom provider only
-  fallback?: 'platform' | 'error';
-  thinking_mode?: 'auto' | 'off' | 'on';
-  purpose?: {
-    routing?: PurposeConfig;
-    execution?: PurposeConfig;
-    navigate?: PurposeConfig;
-  };
-  system_default?: { provider: Provider | ''; model: string };
-}
+export default function AIProviderSection({ userId: _userId }: AIProviderSectionProps) {
+  const { toast } = useToast();
 
-interface UsageStats {
-  total_actions: number;
-  byollm_actions: number;
-  platform_actions: number;
-  tokens_in: number;
-  tokens_out: number;
-  month: string;
-}
-
-// ── Constants ─────────────────────────────────────────────────────────────────
-
-const PROVIDERS: { value: Provider; label: string }[] = [
-  { value: 'anthropic', label: 'Anthropic' },
-  { value: 'openai',    label: 'OpenAI'    },
-  { value: 'google',    label: 'Google'    },
-  { value: 'custom',    label: 'Custom (OpenAI-compatible)' },
-];
-
-const MODELS: Record<Provider, string[]> = {
-  anthropic: [
-    'claude-opus-4-7',
-    'claude-sonnet-4-6',
-    'claude-haiku-4-5-20251001',
-    'claude-sonnet-4-20250514',
-    'claude-opus-4-20250514',
-  ],
-  openai: [
-    'gpt-5',
-    'gpt-5-mini',
-    'gpt-5-nano',
-    'o3',
-    'gpt-4.1',
-    'gpt-4.1-mini',
-    'gpt-4.1-nano',
-    'gpt-4o',
-    'gpt-4o-mini',
-  ],
-  google: [
-    'gemini-2.5-pro',
-    'gemini-2.5-flash',
-  ],
-  custom: [],
-};
-
-const DEFAULT_CONFIG: LlmConfig = {
-  enabled: false,
-  provider: undefined,
-  api_key: '',
-  model: undefined,
-  base_url: '',
-  fallback: 'platform',
-  thinking_mode: 'auto',
-  purpose: undefined,
-};
-
-const PURPOSE_LABELS: { key: 'routing' | 'execution' | 'navigate'; label: string; hint: string }[] = [
-  { key: 'routing',   label: 'Routing',   hint: 'fast/cheap: classifies user intent'  },
-  { key: 'execution', label: 'Execution', hint: 'accurate: runs extension tools'       },
-  { key: 'navigate',  label: 'Navigate',  hint: 'conversational: general chat'         },
-];
-
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-function formatTokens(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000)     return `${(n / 1_000).toFixed(0)}K`;
-  return String(n);
-}
-
-function maskApiKey(key: string): string {
-  if (!key || key.length < 8) return key;
-  return key.slice(0, 4) + '•'.repeat(Math.min(key.length - 4, 20));
-}
-
-// ── Component ─────────────────────────────────────────────────────────────────
-
-interface Props {
-  userId: string;
-}
-
-export default function AIProviderSection({ userId: _userId }: Props) {
-  const [config, setConfig] = useState<LlmConfig>(DEFAULT_CONFIG);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [toast, setToast] = useState<{ msg: string; kind: 'ok' | 'err' } | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [config, setConfig] = useState<ByollmConfig>(defaultByollmConfig);
+  const [usage, setUsage] = useState<ByollmUsageStats | null>(null);
+  const [activeTab, setActiveTab] = useState<SubTab>('providers');
 
-  const [testStatus, setTestStatus] = useState<'idle' | 'testing' | 'ok' | 'err'>('idle');
-  const [testError, setTestError] = useState<string | null>(null);
-  const [toolTestStatus, setToolTestStatus] = useState<'idle' | 'testing' | 'ok' | 'warn'>('idle');
-  const [toolTestWarn, setToolTestWarn] = useState<string | null>(null);
+  // Live model catalog cached by provider (plus combined list)
+  const [catalogModels, setCatalogModels] = useState<ByollmCatalogModel[]>([]);
+  const [loadingCatalog, setLoadingCatalog] = useState(false);
 
-  const [usage, setUsage] = useState<UsageStats | null>(null);
-  const [usageLoading, setUsageLoading] = useState(true);
+  // Mutations
+  const [savingToggle, setSavingToggle] = useState(false);
+  const [savingModels, setSavingModels] = useState(false);
+  const [savingFallback, setSavingFallback] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
-  // System default comes from the settings route's safe projection of the
-  // admin config. Ordinary users must never call the admin-only route.
-  const [sysDefault, setSysDefault] = useState<{ provider: string; model: string } | null>(null);
+  // Answer checker structured-output verification state
+  const [verifyingChecker, setVerifyingChecker] = useState(false);
+  const [checkerVerifyNote, setCheckerVerifyNote] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
 
-  // API key is write-only: server returns masked value, we track edits separately
-  const [apiKeyFocused, setApiKeyFocused] = useState(false);
-  const [apiKeyDirty, setApiKeyDirty] = useState(false);     // true = user typed a new key
-  const [hasExistingKey, setHasExistingKey] = useState(false); // true = server has a saved key
+  const connectedProviders = useMemo<string[]>(() => {
+    return Object.entries(config.providers || {})
+      .filter(([, st]) => st?.has_key)
+      .map(([pid]) => pid);
+  }, [config.providers]);
 
-  // Per-purpose model section open/closed
-  const [purposeOpen, setPurposeOpen] = useState(false);
-  // Track which purposes have custom models (vs "same as default")
-  const [purposeCustom, setPurposeCustom] = useState<Record<string, boolean>>({
-    routing: false, execution: false, navigate: false,
-  });
-
-  const showToast = useCallback((msg: string, kind: 'ok' | 'err' = 'ok') => {
-    setToast({ msg, kind });
-    setTimeout(() => setToast(null), 2500);
-  }, []);
-
-  // Fetch LLM config
-  const fetchConfig = useCallback(() => {
-    fetch('/api/settings/llm')
-      .then(r => {
-        if (!r.ok) throw new Error(`${r.status}`);
-        return r.json();
-      })
-      .then((data: LlmConfig) => {
-        if (data.system_default?.provider || data.system_default?.model) {
-          setSysDefault({
-            provider: data.system_default.provider || '',
-            model: data.system_default.model || '',
-          });
+  const loadCatalog = useCallback(
+    async (providersToLoad: string[], forceRefresh = false) => {
+      if (providersToLoad.length === 0) {
+        setCatalogModels([]);
+        return;
+      }
+      setLoadingCatalog(true);
+      try {
+        const results = await Promise.all(
+          providersToLoad.map(async (provider) => {
+            const qs = new URLSearchParams({ provider });
+            if (forceRefresh) qs.set('refresh', '1');
+            const res = await fetch(`/api/settings/llm/models?${qs.toString()}`, {
+              cache: 'no-store',
+            });
+            if (!res.ok) return [] as ByollmCatalogModel[];
+            const data = (await res.json().catch(() => ({}))) as ByollmModelsResponse;
+            return Array.isArray(data.models) ? data.models : [];
+          }),
+        );
+        const merged: ByollmCatalogModel[] = [];
+        const seen = new Set<string>();
+        for (const list of results) {
+          for (const m of list) {
+            const key = `${m.provider}::${m.id}`;
+            if (!seen.has(key)) {
+              seen.add(key);
+              merged.push(m);
+            }
+          }
         }
-        setConfig({
-          enabled:  data.enabled  ?? false,
-          provider: data.provider,
-          api_key:  '',  // Never store masked key, api_key is write-only
-          model:    data.model,
-          base_url: data.base_url ?? '',
-          fallback: data.fallback ?? 'platform',
-          thinking_mode: data.thinking_mode ?? 'auto',
-          purpose:  data.purpose  ?? undefined,
-        });
-        setHasExistingKey(!!data.api_key);
-        setApiKeyDirty(false);
-        // Restore custom toggles from saved purpose config
-        if (data.purpose) {
-          setPurposeCustom({
-            routing:   !!data.purpose.routing,
-            execution: !!data.purpose.execution,
-            navigate:  !!data.purpose.navigate,
-          });
-          setPurposeOpen(true);
-        }
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
+        setCatalogModels(merged);
+      } catch {
+        // Non-fatal: user can still type a custom model ID or retry refresh
+      } finally {
+        setLoadingCatalog(false);
+      }
+    },
+    [],
+  );
 
-  // Fetch usage stats
-  const fetchUsage = useCallback(() => {
-    fetch('/api/settings/llm/usage')
-      .then(r => {
-        if (!r.ok) throw new Error(`${r.status}`);
-        return r.json();
-      })
-      .then((data: UsageStats) => setUsage(data))
-      .catch(() => {})
-      .finally(() => setUsageLoading(false));
-  }, []);
-
-  // Initial load
-  useEffect(() => { fetchConfig(); }, [fetchConfig]);
-  useEffect(() => { fetchUsage(); }, [fetchUsage]);
-
-  // SSE: refresh config and usage when config changes from another source
-  useEvent('config', useCallback(() => {
-    fetchConfig();
-    fetchUsage();
-  }, [fetchConfig, fetchUsage]));
-
-  const handleProviderChange = useCallback((provider: Provider) => {
-    const defaultModel = MODELS[provider][0] ?? '';
-    setConfig(c => ({ ...c, provider, model: defaultModel, api_key: '', base_url: '' }));
-    setApiKeyDirty(false);
-    setHasExistingKey(false);
-    setTestStatus('idle');
-    setToolTestStatus('idle');
-  }, []);
-
-  // Toggle whether a purpose uses a custom model
-  const handlePurposeCustomToggle = useCallback((key: string, isCustom: boolean) => {
-    setPurposeCustom(prev => ({ ...prev, [key]: isCustom }));
-    if (!isCustom) {
-      // Remove the custom model entry when reverting to "same as default"
-      setConfig(prev => {
-        const purpose = { ...(prev.purpose ?? {}) };
-        delete purpose[key as keyof typeof purpose];
-        return { ...prev, purpose: Object.keys(purpose).length > 0 ? purpose : undefined };
-      });
-    } else {
-      // Set a default model for this purpose (same as main model)
-      setConfig(prev => ({
-        ...prev,
-        purpose: {
-          ...(prev.purpose ?? {}),
-          [key]: { model: prev.model ?? '', tool_choice: 'auto' },
-        },
-      }));
-    }
-  }, []);
-
-  const handlePurposeModelChange = useCallback((key: string, model: string) => {
-    setConfig(prev => ({
-      ...prev,
-      purpose: {
-        ...(prev.purpose ?? {}),
-        [key]: { ...(prev.purpose?.[key as keyof typeof prev.purpose] ?? {}), model },
-      },
-    }));
-  }, []);
-
-  const handlePurposeToolChoiceChange = useCallback((key: string, tc: string) => {
-    setConfig(prev => ({
-      ...prev,
-      purpose: {
-        ...(prev.purpose ?? {}),
-        [key]: { ...(prev.purpose?.[key as keyof typeof prev.purpose] ?? {}), tool_choice: tc },
-      },
-    }));
-  }, []);
-
-  const handleSave = useCallback(async () => {
-    setSaving(true);
+  const loadInitial = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
     try {
-      // Build payload, strip purpose if all are "same as default"
-      const payload: LlmConfig = { ...config };
-      if (payload.purpose && Object.keys(payload.purpose).length === 0) {
-        payload.purpose = undefined;
+      const [cfgRes, usageRes] = await Promise.all([
+        fetch('/api/settings/llm', { cache: 'no-store' }),
+        fetch('/api/settings/llm/usage', { cache: 'no-store' }).catch(() => null),
+      ]);
+
+      if (!cfgRes.ok) {
+        const err = await cfgRes.json().catch(() => ({}));
+        throw new Error(
+          typeof err?.detail === 'string'
+            ? err.detail
+            : err?.error || `Failed to load AI provider settings (${cfgRes.status})`,
+        );
       }
-      // API key is write-only: only send if user entered a new one
-      if (!apiKeyDirty) {
-        delete payload.api_key;
+
+      const rawCfg = (await cfgRes.json()) as Partial<ByollmConfig>;
+      const normalized = normalizeByollmConfig(rawCfg);
+      setConfig(normalized);
+
+      if (usageRes && usageRes.ok) {
+        const u = (await usageRes.json().catch(() => null)) as ByollmUsageStats | null;
+        if (u) setUsage(u);
       }
+
+      const connected = Object.entries(normalized.providers)
+        .filter(([, st]) => st?.has_key)
+        .map(([pid]) => pid);
+      if (connected.length > 0) {
+        void loadCatalog(connected, false);
+      }
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Failed to load AI settings.');
+    } finally {
+      setLoading(false);
+    }
+  }, [loadCatalog]);
+
+  useEffect(() => {
+    void loadInitial();
+  }, [loadInitial]);
+
+  // Show toast when returning from OpenRouter OAuth callback
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('byollm') === 'connected') {
+      const count = params.get('models');
+      toast(
+        count && Number(count) > 0
+          ? `OpenRouter connected (${count} compatible models ready).`
+          : 'OpenRouter connected and saved to your Vault.',
+        'success',
+      );
+      params.delete('byollm');
+      params.delete('models');
+      const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}`;
+      window.history.replaceState({}, '', nextUrl);
+    }
+  }, [toast]);
+
+  const handleProviderUpdated = useCallback(
+    (next: ByollmConfig, refreshProvider?: string) => {
+      const normalized = normalizeByollmConfig(next);
+      setConfig(normalized);
+      const connected = Object.entries(normalized.providers)
+        .filter(([, st]) => st?.has_key)
+        .map(([pid]) => pid);
+      if (refreshProvider) {
+        void loadCatalog(connected, true);
+      } else {
+        void loadCatalog(connected, false);
+      }
+    },
+    [loadCatalog],
+  );
+
+  const handleToggleEnabled = async (nextEnabled: boolean) => {
+    setSaveError(null);
+    if (nextEnabled && connectedProviders.length === 0) {
+      setSaveError('Connect at least one AI provider first before enabling BYOLLM.');
+      setActiveTab('providers');
+      return;
+    }
+    setSavingToggle(true);
+    try {
       const res = await fetch('/api/settings/llm', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ enabled: nextEnabled }),
       });
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        showToast(err.error || 'Failed to save', 'err');
-      } else {
-        showToast('Saved');
+        throw new Error(
+          typeof data?.detail === 'string'
+            ? data.detail
+            : data?.detail?.message || data?.error || `Failed to update mode (${res.status})`,
+        );
       }
-    } catch {
-      showToast('Failed to save', 'err');
+      setConfig(normalizeByollmConfig(data as Partial<ByollmConfig>));
+      toast(
+        nextEnabled
+          ? 'BYOLLM enabled for your account across all surfaces.'
+          : 'Switched back to Imperal Cloud default models.',
+        'success',
+      );
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Failed to switch AI mode.');
+    } finally {
+      setSavingToggle(false);
     }
-    setSaving(false);
-  }, [config, showToast]);
+  };
 
-  const handleTestConnection = useCallback(async () => {
-    if (!apiKeyDirty && !hasExistingKey) {
-      setTestStatus('err');
-      setTestError('Enter an API key first');
+  const updateSlot = (
+    slotKey: 'main_model' | 'fast_model' | 'reasoning_model',
+    patch: Partial<{ provider: string; model: string; reasoning_effort: ReasoningEffort }>,
+  ) => {
+    setSaveError(null);
+    setConfig((prev) => ({
+      ...prev,
+      models: {
+        ...prev.models,
+        [slotKey]: {
+          ...prev.models[slotKey],
+          ...patch,
+        },
+      },
+    }));
+  };
+
+  const updateAnswerChecker = (
+    patch: Partial<{
+      mode: AnswerCheckerMode;
+      provider: string;
+      model: string;
+      reasoning_effort: ReasoningEffort;
+      verified_structured_output: boolean;
+    }>,
+  ) => {
+    setSaveError(null);
+    setCheckerVerifyNote(null);
+    setConfig((prev) => ({
+      ...prev,
+      models: {
+        ...prev.models,
+        answer_checker: {
+          ...prev.models.answer_checker,
+          ...patch,
+        },
+      },
+    }));
+  };
+
+  const handleVerifyAnswerChecker = async () => {
+    const ac = config.models.answer_checker;
+    if (!ac.provider || !ac.model) {
+      setCheckerVerifyNote({
+        ok: false,
+        message: 'Select a provider and model for Answer Checker first.',
+      });
       return;
     }
-    setTestStatus('testing');
-    setTestError(null);
+    setVerifyingChecker(true);
+    setCheckerVerifyNote(null);
+    setSaveError(null);
     try {
-      // Send api_key only if user entered a new one; otherwise backend uses saved key
-      const testPayload: any = {
-        provider: config.provider,
-        model:    config.model,
-        base_url: config.base_url,
-      };
-      if (apiKeyDirty && config.api_key) {
-        testPayload.api_key = config.api_key;
-      }
       const res = await fetch('/api/settings/llm/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(testPayload),
+        body: JSON.stringify({
+          provider: ac.provider,
+          model: ac.model,
+          check_structured_output: true,
+        }),
       });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        setTestStatus('err');
-        setTestError(err.error || 'Connection failed');
-      } else {
-        setTestStatus('ok');
+      const data = (await res.json().catch(() => ({}))) as ByollmTestResponse;
+      if (!res.ok || !data.ok) {
+        setCheckerVerifyNote({
+          ok: false,
+          message: describeTestError(data),
+        });
+        updateAnswerChecker({ verified_structured_output: false });
+        return;
       }
-    } catch {
-      setTestStatus('err');
-      setTestError('Network error');
+      if (data.structured_output_ok === false) {
+        setCheckerVerifyNote({
+          ok: false,
+          message:
+            'This model did not pass structured JSON output verification. Pick a model with JSON/Schema support or keep Platform default.',
+        });
+        updateAnswerChecker({ verified_structured_output: false });
+        return;
+      }
+      setConfig((prev) => ({
+        ...prev,
+        models: {
+          ...prev.models,
+          answer_checker: {
+            ...prev.models.answer_checker,
+            verified_structured_output: true,
+          },
+        },
+      }));
+      setCheckerVerifyNote({
+        ok: true,
+        message: `Structured output verified (${data.latency_ms ?? 0} ms). Ready to save.`,
+      });
+    } catch (err) {
+      setCheckerVerifyNote({
+        ok: false,
+        message: err instanceof Error ? err.message : 'Verification request failed.',
+      });
+    } finally {
+      setVerifyingChecker(false);
     }
-  }, [config]);
+  };
 
-  const handleTestTools = useCallback(async () => {
-    if (!apiKeyDirty && !hasExistingKey) {
-      setToolTestStatus('warn');
-      setToolTestWarn('Enter an API key first');
+  const handleSaveModels = async () => {
+    setSaveError(null);
+
+    const ac = config.models.answer_checker;
+    if (ac.mode === 'custom') {
+      if (!ac.provider || !ac.model) {
+        setSaveError('Select a provider and model for Custom Answer Checker, or switch it back to Platform default.');
+        return;
+      }
+      // Check if catalog already certifies structured output or live verification passed
+      const matchedCatalog = catalogModels.find(
+        (m) => m.provider === ac.provider && m.id === ac.model,
+      );
+      const catalogSupports = matchedCatalog?.supports_structured_output === true;
+      if (!ac.verified_structured_output && !catalogSupports) {
+        setSaveError(
+          'Custom Answer Checker requires structured JSON output support. Click "Verify structured output" before saving.',
+        );
+        return;
+      }
+    }
+
+    setSavingModels(true);
+    try {
+      const res = await fetch('/api/settings/llm', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          enabled: config.enabled,
+          fallback_mode: config.fallback_mode,
+          models: config.models,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg =
+          typeof data?.detail === 'string'
+            ? data.detail
+            : data?.detail?.message || data?.error || `Failed to save model routing (${res.status})`;
+        throw new Error(msg);
+      }
+      setConfig(normalizeByollmConfig(data as Partial<ByollmConfig>));
+      toast('Model routing saved and synced across your account.', 'success');
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Failed to save model slots.');
+    } finally {
+      setSavingModels(false);
+    }
+  };
+
+  const handleSelectFallback = async (mode: FallbackMode) => {
+    setSaveError(null);
+    setSavingFallback(true);
+    try {
+      const res = await fetch('/api/settings/llm', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fallback_mode: mode }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(
+          typeof data?.detail === 'string'
+            ? data.detail
+            : data?.detail?.message || data?.error || `Failed to update fallback policy (${res.status})`,
+        );
+      }
+      setConfig(normalizeByollmConfig(data as Partial<ByollmConfig>));
+      toast(
+        mode === 'platform'
+          ? 'Fallback set to Imperal Cloud (recommended default).'
+          : 'Strict error mode enabled — requests will never fall back to platform models.',
+        'success',
+      );
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Failed to save fallback mode.');
+    } finally {
+      setSavingFallback(false);
+    }
+  };
+
+  const handleResetAll = async () => {
+    if (!confirmReset) {
+      setConfirmReset(true);
       return;
     }
-    setToolTestStatus('testing');
-    setToolTestWarn(null);
+    setResetting(true);
+    setSaveError(null);
     try {
-      const testPayload: any = {
-        provider: config.provider,
-        model:    config.model,
-        base_url: config.base_url,
-      };
-      if (apiKeyDirty && config.api_key) {
-        testPayload.api_key = config.api_key;
-      }
-      const res = await fetch('/api/settings/llm/test-tools', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(testPayload),
-      });
+      const res = await fetch('/api/settings/llm', { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        setToolTestStatus('warn');
-        setToolTestWarn(err.error || 'Model may not support tool use');
-      } else {
-        const data = await res.json();
-        if (data.supported === false) {
-          setToolTestStatus('warn');
-          setToolTestWarn(data.message || 'This model does not support tool use');
-        } else {
-          setToolTestStatus('ok');
-        }
+        throw new Error(
+          typeof data?.detail === 'string'
+            ? data.detail
+            : data?.error || `Reset failed (${res.status})`,
+        );
       }
-    } catch {
-      setToolTestStatus('warn');
-      setToolTestWarn('Could not verify tool support');
+      const nextCfg = normalizeByollmConfig(
+        (data?.config as Partial<ByollmConfig> | undefined) ?? defaultByollmConfig(),
+      );
+      setConfig(nextCfg);
+      setCatalogModels([]);
+      setConfirmReset(false);
+      toast('All BYOLLM keys removed from Vault and settings reset to Imperal Cloud.', 'info');
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Failed to reset BYOLLM settings.');
+    } finally {
+      setResetting(false);
     }
-  }, [config]);
+  };
+
+  const configuredSlotsCount = useMemo(() => {
+    let n = 0;
+    if (config.models.main_model.provider && config.models.main_model.model) n += 1;
+    if (config.models.fast_model.provider && config.models.fast_model.model) n += 1;
+    if (config.models.reasoning_model.provider && config.models.reasoning_model.model) n += 1;
+    if (
+      config.models.answer_checker.mode === 'custom' &&
+      config.models.answer_checker.provider &&
+      config.models.answer_checker.model
+    ) {
+      n += 1;
+    }
+    return n;
+  }, [config.models]);
 
   if (loading) {
     return (
-      <section className="mb-8">
-        <h2 className="text-sm font-medium text-gray-300 uppercase tracking-wider mb-4">AI Provider</h2>
-        <div className="bg-gray-900 border border-gray-800 rounded-xl p-4">
-          <div className="flex items-center gap-2 text-sm text-gray-500">
-            <div className="animate-spin w-4 h-4 border-2 border-gray-700 border-t-blue-500 rounded-full" />
-            Loading...
-          </div>
+      <section className="mb-8" aria-label="AI Provider">
+        <h2 className="text-sm font-medium text-[var(--imp-color-text-muted)] uppercase tracking-wider mb-4">
+          AI Provider (BYOLLM)
+        </h2>
+        <div className="space-y-3 rounded-xl border border-[var(--imp-color-border)] bg-[var(--imp-color-surface)] p-4">
+          <Skeleton height="24px" width="45%" />
+          <Skeleton height="64px" width="100%" />
+          <Skeleton height="44px" width="100%" />
         </div>
       </section>
     );
   }
 
-  const provider = config.provider ?? 'openai';
-  const modelOptions = MODELS[provider] ?? [];
-  const isCustomProvider = provider === 'custom';
-
   return (
-    <section className="mb-8">
-      <h2 className="text-sm font-medium text-gray-300 uppercase tracking-wider mb-4">AI Provider</h2>
+    <section className="mb-8" aria-label="AI Provider">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 className="text-sm font-medium text-[var(--imp-color-text-muted)] uppercase tracking-wider">
+            AI Provider (BYOLLM)
+          </h2>
+          <p className="text-xs text-[var(--imp-color-text-subtle)] mt-0.5">
+            Use Imperal Cloud models or connect your own API keys stored securely in your personal Vault.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void loadInitial()}
+          className="min-h-[44px] inline-flex items-center gap-1.5 rounded-lg border border-[var(--imp-color-border)] px-3 py-1.5 text-xs text-[var(--imp-color-text-muted)] hover:text-[var(--imp-color-text)] transition-colors"
+          title="Reload BYOLLM settings"
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+          Refresh
+        </button>
+      </div>
 
-      <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 space-y-5">
+      <div className="space-y-5 rounded-xl border border-[var(--imp-color-border)] bg-[var(--imp-color-surface)] p-4 sm:p-5">
+        {loadError && <InlineError>{loadError}</InlineError>}
+        {saveError && <InlineError>{saveError}</InlineError>}
 
-        {/* Toast */}
-        {toast && (
-          <div className={`px-3 py-2 rounded-lg text-xs font-medium ${
-            toast.kind === 'ok'
-              ? 'bg-green-900/50 text-green-300 border border-green-800/50'
-              : 'bg-red-900/50 text-red-300 border border-red-800/50'
-          }`}>
-            {toast.msg}
+        {/* Top Engine Mode Switcher */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button
+            type="button"
+            disabled={savingToggle}
+            onClick={() => void handleToggleEnabled(false)}
+            className={`min-h-[68px] text-left rounded-xl border p-3.5 transition-all ${
+              !config.enabled
+                ? 'border-[var(--imp-color-primary)] bg-[var(--imp-color-primary-subtle,rgba(59,130,246,0.1))] ring-1 ring-[var(--imp-color-primary)]/30'
+                : 'border-[var(--imp-color-border)] bg-[var(--imp-color-surface-2,rgba(255,255,255,0.02))] hover:border-[var(--imp-color-border-strong,rgba(255,255,255,0.2))]'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--imp-color-text)]">
+                <Sparkles className="h-4 w-4 text-[var(--imp-color-primary)]" />
+                Imperal Cloud
+              </span>
+              {!config.enabled && (
+                <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-400">
+                  Active
+                </span>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-[var(--imp-color-text-muted)]">
+              Managed platform models with zero setup and automatic reliability.
+            </p>
+          </button>
+
+          <button
+            type="button"
+            disabled={savingToggle}
+            onClick={() => void handleToggleEnabled(true)}
+            className={`min-h-[68px] text-left rounded-xl border p-3.5 transition-all ${
+              config.enabled
+                ? 'border-[var(--imp-color-primary)] bg-[var(--imp-color-primary-subtle,rgba(59,130,246,0.1))] ring-1 ring-[var(--imp-color-primary)]/30'
+                : 'border-[var(--imp-color-border)] bg-[var(--imp-color-surface-2,rgba(255,255,255,0.02))] hover:border-[var(--imp-color-border-strong,rgba(255,255,255,0.2))]'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--imp-color-text)]">
+                <KeyRound className="h-4 w-4 text-[var(--imp-color-primary)]" />
+                Bring Your Own LLM
+              </span>
+              {config.enabled && (
+                <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-400">
+                  Active
+                </span>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-[var(--imp-color-text-muted)]">
+              Route requests through your own providers. Synced across Panel, Desktop, Terminal &amp; Telegram.
+            </p>
+          </button>
+        </div>
+
+        {savingToggle && <ActionProgress label="Updating active AI engine mode…" />}
+
+        {/* Compact Status & Monthly Usage Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div className="rounded-lg border border-[var(--imp-color-border)] bg-[var(--imp-color-surface-2,rgba(255,255,255,0.02))] px-3 py-2">
+            <div className="text-[10px] uppercase tracking-wider text-[var(--imp-color-text-subtle)]">
+              Providers
+            </div>
+            <div className="mt-0.5 text-sm font-semibold text-[var(--imp-color-text)]">
+              {connectedProviders.length} connected
+            </div>
           </div>
+
+          <div className="rounded-lg border border-[var(--imp-color-border)] bg-[var(--imp-color-surface-2,rgba(255,255,255,0.02))] px-3 py-2">
+            <div className="text-[10px] uppercase tracking-wider text-[var(--imp-color-text-subtle)]">
+              Model slots
+            </div>
+            <div className="mt-0.5 text-sm font-semibold text-[var(--imp-color-text)]">
+              {configuredSlotsCount} / 4 set
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-[var(--imp-color-border)] bg-[var(--imp-color-surface-2,rgba(255,255,255,0.02))] px-3 py-2">
+            <div className="text-[10px] uppercase tracking-wider text-[var(--imp-color-text-subtle)]">
+              Fallback
+            </div>
+            <div className="mt-0.5 text-sm font-semibold text-[var(--imp-color-text)]">
+              {config.fallback_mode === 'error' ? 'Strict error' : 'Imperal Cloud'}
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-[var(--imp-color-border)] bg-[var(--imp-color-surface-2,rgba(255,255,255,0.02))] px-3 py-2">
+            <div className="text-[10px] uppercase tracking-wider text-[var(--imp-color-text-subtle)]">
+              Month calls
+            </div>
+            <div className="mt-0.5 text-sm font-semibold text-[var(--imp-color-text)]">
+              {usage ? `${usage.byollm_actions} BYO / ${usage.platform_actions} Cloud` : '—'}
+            </div>
+          </div>
+        </div>
+
+        {/* Sub-navigation tabs */}
+        <div
+          role="tablist"
+          aria-label="BYOLLM settings sections"
+          className="flex flex-wrap gap-1.5 border-b border-[var(--imp-color-border)] pb-3"
+        >
+          {(
+            [
+              {
+                id: 'providers' as const,
+                label: 'Providers',
+                badge: connectedProviders.length > 0 ? String(connectedProviders.length) : undefined,
+                icon: KeyRound,
+              },
+              {
+                id: 'models' as const,
+                label: 'Models & Reasoning',
+                badge: configuredSlotsCount > 0 ? `${configuredSlotsCount}` : undefined,
+                icon: Layers,
+              },
+              {
+                id: 'fallback' as const,
+                label: 'Fallback & Vault',
+                icon: Shield,
+              },
+            ] as const
+          ).map((t) => {
+            const Icon = t.icon;
+            const active = activeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveTab(t.id)}
+                className={`min-h-[44px] inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors ${
+                  active
+                    ? 'bg-[var(--imp-color-primary)] text-white'
+                    : 'text-[var(--imp-color-text-muted)] hover:text-[var(--imp-color-text)] hover:bg-[var(--imp-color-surface-2,rgba(255,255,255,0.04))]'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{t.label}</span>
+                {'badge' in t && t.badge && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                      active ? 'bg-white/20 text-white' : 'bg-[var(--imp-color-surface-2,rgba(255,255,255,0.08))] text-[var(--imp-color-text)]'
+                    }`}
+                  >
+                    {t.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* TAB 1: PROVIDERS */}
+        {activeTab === 'providers' && (
+          <ProviderConnectPanel
+            config={config}
+            onConfigUpdated={handleProviderUpdated}
+          />
         )}
 
-        {/* Platform Default option */}
-        <label className="flex items-start gap-3 cursor-pointer group">
-          <input
-            type="radio"
-            name="llm_mode"
-            checked={!config.enabled}
-            onChange={() => setConfig(prev => ({ ...prev, enabled: false }))}
-            className="mt-0.5 accent-blue-500"
-          />
-          <div>
-            <span className="text-sm text-gray-200">Use Platform Default</span>
-            <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-blue-900/40 text-blue-300 border border-blue-800/50">
-              recommended
-            </span>
-            <p className="text-xs text-gray-500 mt-0.5">
-              Model: {sysDefault?.model || 'not configured'} (set by admin) &nbsp;·&nbsp; Cost: Extension Fee + LLM Fee per action
-            </p>
-          </div>
-        </label>
-
-        {/* BYOLLM option */}
-        <label className="flex items-start gap-3 cursor-pointer group">
-          <input
-            type="radio"
-            name="llm_mode"
-            checked={config.enabled}
-            onChange={() => setConfig(prev => ({ ...prev, enabled: true }))}
-            className="mt-0.5 accent-blue-500"
-          />
-          <span className="text-sm text-gray-200">Bring Your Own LLM</span>
-        </label>
-
-        {/* BYOLLM config fields, only shown when enabled */}
-        {config.enabled && (
-          <div className="pl-6 space-y-4 border-l-2 border-gray-800 ml-1.5">
-
-            {/* Provider */}
-            <div>
-              <label className="block text-xs text-gray-400 mb-1">Provider</label>
-              <select
-                value={provider}
-                onChange={e => handleProviderChange(e.target.value as Provider)}
-                className="w-full sm:w-64 bg-gray-800 border border-gray-700 rounded-lg px-3 py-1.5 text-sm text-gray-200 focus:outline-none focus:border-blue-500 transition-colors"
-              >
-                {PROVIDERS.map(p => (
-                  <option key={p.value} value={p.value}>{p.label}</option>
-                ))}
-              </select>
-            </div>
-
-            {/* Custom base URL */}
-            {isCustomProvider && (
-              <div>
-                <label className="block text-xs text-gray-400 mb-1">Base URL</label>
-                <input
- type="url"
- value={config.base_url ?? ''}
- onChange={e => setConfig(prev => ({ ...prev, base_url: e.target.value }))}
- placeholder="https://api.example.com/v1"
- className="field-chrome w-full sm:w-96 border rounded-lg px-3 py-1.5 text-sm text-body focus:outline-none focus:border-blue-500 transition-colors font-mono"
- />
-              </div>
-            )}
-
-            {/* API Key */}
-            <div>
-              <label className="block text-xs text-gray-400 mb-1">
-                API Key{isCustomProvider && <span className="text-gray-600 ml-1">(optional)</span>}
-              </label>
-              <div className="flex items-center gap-2">
-                <input
- type={apiKeyFocused ? 'text' : 'password'}
- value={apiKeyFocused ? (config.api_key ?? '') : (config.api_key ? maskApiKey(config.api_key) : '')}
- onChange={e => {
- setConfig(prev => ({ ...prev, api_key: e.target.value }));
- setApiKeyDirty(true);
- setTestStatus('idle');
- }}
- onFocus={() => setApiKeyFocused(true)}
- onBlur={() => setApiKeyFocused(false)}
- placeholder={hasExistingKey && !apiKeyDirty ? 'Key saved (enter new to replace)' : isCustomProvider ? 'Optional' : 'sk-…'}
- className="field-chrome w-full sm:w-72 border rounded-lg px-3 py-1.5 text-sm text-body focus:outline-none focus:border-blue-500 transition-colors font-mono"
- />
-
-                {/* Test Connection button */}
+        {/* TAB 2: MODELS & REASONING */}
+        {activeTab === 'models' && (
+          <div className="space-y-4">
+            {connectedProviders.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-[var(--imp-color-border)] p-5 text-center space-y-2.5">
+                <Cpu className="h-6 w-6 text-[var(--imp-color-text-subtle)] mx-auto" />
+                <div className="text-sm font-medium text-[var(--imp-color-text)]">
+                  Connect a provider to choose your models
+                </div>
+                <p className="text-xs text-[var(--imp-color-text-muted)] max-w-md mx-auto">
+                  Connect OpenRouter with 1-click OAuth or add an API key from Anthropic, OpenAI, Google, Groq, Qwen, Kimi, Zhipu, or a custom HTTPS endpoint.
+                </p>
                 <button
-                  onClick={handleTestConnection}
-                  disabled={testStatus === 'testing'}
-                  className="px-3 py-1.5 text-xs rounded-lg border border-gray-700 text-gray-400 hover:border-blue-500 hover:text-blue-300 transition-colors disabled:opacity-50 whitespace-nowrap"
+                  type="button"
+                  onClick={() => setActiveTab('providers')}
+                  className="min-h-[44px] inline-flex items-center gap-1.5 rounded-lg bg-[var(--imp-color-primary)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
                 >
-                  {testStatus === 'testing' ? (
-                    <span className="flex items-center gap-1">
-                      <span className="animate-spin w-3 h-3 border border-gray-600 border-t-blue-400 rounded-full" />
-                      Testing…
-                    </span>
-                  ) : 'Test'}
+                  <KeyRound className="h-3.5 w-3.5" />
+                  Go to Providers
                 </button>
-
-                {/* Test status indicator */}
-                {testStatus === 'ok' && (
-                  <span className="text-green-400 text-xs flex items-center gap-1">
-                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                    </svg>
-                    Valid
-                  </span>
-                )}
-                {testStatus === 'err' && (
-                  <span className="text-red-400 text-xs flex items-center gap-1">
-                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                    {testError || 'Failed'}
-                  </span>
-                )}
               </div>
-            </div>
-
-            {/* Model */}
-            <div>
-              <label className="block text-xs text-gray-400 mb-1">Model</label>
-              {isCustomProvider ? (
-                <input
- type="text"
- value={config.model ?? ''}
- onChange={e => setConfig(prev => ({ ...prev, model: e.target.value }))}
- placeholder="e.g. llama-3.3-70b-instruct"
- className="field-chrome w-full sm:w-64 border rounded-lg px-3 py-1.5 text-sm text-body focus:outline-none focus:border-blue-500 transition-colors font-mono"
- />
-              ) : (
-                <select
-                  value={config.model ?? modelOptions[0] ?? ''}
-                  onChange={e => setConfig(prev => ({ ...prev, model: e.target.value }))}
-                  className="w-full sm:w-64 bg-gray-800 border border-gray-700 rounded-lg px-3 py-1.5 text-sm text-gray-200 focus:outline-none focus:border-blue-500 transition-colors"
-                >
-                  {modelOptions.map(m => (
-                    <option key={m} value={m}>{m}</option>
-                  ))}
-                </select>
-              )}
-            </div>
-
-            {/* Thinking Mode */}
-            <div>
-              <label className="block text-xs text-gray-400 mb-1">Thinking Mode</label>
-              <select
-                value={config.thinking_mode ?? 'auto'}
-                onChange={e => setConfig(prev => ({ ...prev, thinking_mode: e.target.value as any }))}
-                className="w-full sm:w-64 bg-gray-800 border border-gray-700 rounded-lg px-3 py-1.5 text-sm text-gray-200 focus:outline-none focus:border-blue-500 transition-colors"
-              >
-                <option value="auto">Auto, platform decides</option>
-                <option value="off">Off, disable thinking (recommended for BYOLLM)</option>
-                <option value="on">On, enable extended thinking</option>
-              </select>
-              <p className="text-[11px] text-gray-600 mt-1">
-                Some models (Nemotron, Qwen3) have a thinking mode that uses the token budget
-                for internal reasoning. Disable it for reliable tool calls with BYOLLM.
-              </p>
-            </div>
-
-            {/* Run Compatibility Test button */}
-            <div className="flex items-center gap-3">
-              <button
-                onClick={handleTestTools}
-                disabled={toolTestStatus === 'testing'}
-                className="px-3 py-1.5 text-xs rounded-lg border border-gray-700 text-gray-400 hover:border-yellow-500/50 hover:text-yellow-300 transition-colors disabled:opacity-50"
-              >
-                {toolTestStatus === 'testing' ? (
-                  <span className="flex items-center gap-1">
-                    <span className="animate-spin w-3 h-3 border border-gray-600 border-t-yellow-400 rounded-full" />
-                    Testing…
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--imp-color-text-muted)]">
+                  <span>
+                    Catalog loaded from your connected providers ({connectedProviders.map((p) => PROVIDER_BY_ID[p as ByollmProviderId]?.shortLabel ?? p).join(', ')}).
                   </span>
-                ) : 'Run Compatibility Test'}
-              </button>
-              {toolTestStatus === 'ok' && (
-                <span className="text-green-400 text-xs flex items-center gap-1">
-                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                  </svg>
-                  Tool use supported
-                </span>
-              )}
-              {toolTestStatus === 'warn' && (
-                <span className="text-yellow-400 text-xs flex items-center gap-1">
-                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
-                  </svg>
-                  {toolTestWarn || 'May not support tool use'}
-                </span>
-              )}
-            </div>
+                  <button
+                    type="button"
+                    disabled={loadingCatalog}
+                    onClick={() => void loadCatalog(connectedProviders, true)}
+                    className="min-h-[44px] inline-flex items-center gap-1.5 rounded-lg border border-[var(--imp-color-border)] px-3 py-1.5 text-xs text-[var(--imp-color-text)] hover:bg-[var(--imp-color-surface-2,rgba(255,255,255,0.04))] disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${loadingCatalog ? 'animate-spin' : ''}`} />
+                    Refresh models
+                  </button>
+                </div>
 
-            {/* ── Per Purpose Models ─────────────────────────────────────── */}
-            <div className="border border-gray-800 rounded-lg overflow-hidden">
-              {/* Collapsible header */}
-              <button
-                type="button"
-                onClick={() => setPurposeOpen(o => !o)}
-                className="w-full flex items-center justify-between px-3 py-2.5 bg-app hover:bg-gray-800/60 transition-colors text-left"
-              >
-                <span className="text-xs font-medium text-gray-400">Per Purpose</span>
-                <svg
-                  className={`w-3.5 h-3.5 text-gray-500 transition-transform ${purposeOpen ? 'rotate-180' : ''}`}
-                  fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}
-                >
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-                </svg>
-              </button>
-
-              {purposeOpen && (
-                <div className="px-3 py-3 space-y-3 bg-app/60">
-                  <p className="text-[11px] text-gray-600 -mt-1">
-                    Use different models per task type. Provider is always your selected provider above.
-                  </p>
-                  {PURPOSE_LABELS.map(({ key, label, hint }) => {
-                    const isCustomPurpose = purposeCustom[key] ?? false;
-                    // Models for the currently selected provider
-                    const providerModels = MODELS[config.provider as Provider] || [];
-                    const purposeIsCustomProvider = config.provider === 'custom';
-                    const purposeModel = config.purpose?.[key]?.model ?? config.model ?? '';
-                    const defaultModel = config.model ?? providerModels[0] ?? '';
-
+                {/* Standard 3 Slots: main_model, fast_model, reasoning_model */}
+                <div className="space-y-3.5">
+                  {SLOT_DEFINITIONS.filter((s) => s.key !== 'answer_checker').map((slotDef) => {
+                    const key = slotDef.key as 'main_model' | 'fast_model' | 'reasoning_model';
+                    const slotVal = config.models[key];
                     return (
-                      <div key={key} className="space-y-1.5">
-                        {/* Purpose header row */}
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-medium text-gray-300 w-20">{label}</span>
-                          <span className="text-[11px] text-gray-600">{hint}</span>
+                      <div
+                        key={slotDef.key}
+                        className="rounded-xl border border-[var(--imp-color-border)] bg-[var(--imp-color-surface-2,rgba(255,255,255,0.02))] p-4 space-y-3"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-semibold text-[var(--imp-color-text)]">
+                                {slotDef.title}
+                              </span>
+                              <span className="rounded bg-[var(--imp-color-surface)] border border-[var(--imp-color-border)] px-1.5 py-0.5 text-[10px] text-[var(--imp-color-text-subtle)]">
+                                {slotDef.minContextHint}
+                              </span>
+                            </div>
+                            <p className="text-xs text-[var(--imp-color-text-muted)] mt-0.5">
+                              {slotDef.description}
+                            </p>
+                          </div>
+                          {slotVal.model && (
+                            <button
+                              type="button"
+                              onClick={() => updateSlot(key, { provider: '', model: '' })}
+                              className="min-h-[44px] px-2 text-xs text-[var(--imp-color-text-subtle)] hover:text-[var(--imp-color-text)]"
+                            >
+                              Use default
+                            </button>
+                          )}
                         </div>
-                        {/* Toggle row */}
-                        <div className="flex items-center gap-3 pl-1">
-                          <label className="flex items-center gap-1.5 cursor-pointer">
-                            <input
-                              type="radio"
-                              name={`purpose_${key}`}
-                              checked={!isCustomPurpose}
-                              onChange={() => handlePurposeCustomToggle(key, false)}
-                              className="accent-blue-500 w-3 h-3"
-                            />
-                            <span className="text-xs text-gray-400">Same as default</span>
-                            {!isCustomPurpose && (
-                              <span className="text-[11px] text-gray-600 font-mono">({defaultModel || '—'})</span>
+
+                        <div className="grid grid-cols-1 md:grid-cols-[1fr_180px] gap-3 items-start">
+                          <Field label="Model" controlId={`byollm-slot-${key}`}>
+                            {({ id }) => (
+                              <ModelPicker
+                                id={id}
+                                label={slotDef.title}
+                                provider={slotVal.provider}
+                                model={slotVal.model}
+                                models={catalogModels}
+                                connectedProviders={connectedProviders}
+                                loading={loadingCatalog}
+                                onChange={(provider, model) => updateSlot(key, { provider, model })}
+                                onRefresh={() => void loadCatalog(connectedProviders, true)}
+                              />
                             )}
-                          </label>
-                          <label className="flex items-center gap-1.5 cursor-pointer">
-                            <input
-                              type="radio"
-                              name={`purpose_${key}`}
-                              checked={isCustomPurpose}
-                              onChange={() => handlePurposeCustomToggle(key, true)}
-                              className="accent-blue-500 w-3 h-3"
-                            />
-                            <span className="text-xs text-gray-400">Custom model</span>
-                          </label>
+                          </Field>
+
+                          <Field
+                            label="Reasoning effort"
+                            controlId={`byollm-effort-${key}`}
+                            description="Controls thinking depth"
+                          >
+                            {({ id }) => (
+                              <div className="relative">
+                                <SlidersHorizontal className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[var(--imp-color-text-subtle)]" />
+                                <select
+                                  id={id}
+                                  value={slotVal.reasoning_effort || 'auto'}
+                                  onChange={(e) =>
+                                    updateSlot(key, {
+                                      reasoning_effort: e.target.value as ReasoningEffort,
+                                    })
+                                  }
+                                  className="w-full min-h-[44px] rounded-lg border border-[var(--imp-color-border)] bg-[var(--imp-color-surface)] pl-9 pr-3 text-xs text-[var(--imp-color-text)] focus:border-[var(--imp-color-primary)] focus:outline-none"
+                                >
+                                  {REASONING_EFFORT_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            )}
+                          </Field>
                         </div>
-                        {/* Model picker, only when custom */}
-                        {isCustomPurpose && (
-                          <div className="pl-1">
-                            {purposeIsCustomProvider ? (
-                              <input
- type="text"
- value={purposeModel}
- onChange={e => handlePurposeModelChange(key, e.target.value)}
- placeholder="e.g. llama-3.3-70b-instruct"
- className="field-chrome w-full sm:w-64 border rounded-lg px-3 py-1.5 text-xs text-body focus:outline-none focus:border-blue-500 transition-colors font-mono"
- />
-                            ) : (
+                      </div>
+                    );
+                  })}
+
+                  {/* Slot 4: Answer Checker (Platform default vs Custom with Structured Output Floor) */}
+                  <div className="rounded-xl border border-[var(--imp-color-border)] bg-[var(--imp-color-surface-2,rgba(255,255,255,0.02))] p-4 space-y-3">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-semibold text-[var(--imp-color-text)]">
+                            Answer Checker
+                          </span>
+                          <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-400">
+                            Quality check
+                          </span>
+                        </div>
+                        <p className="text-xs text-[var(--imp-color-text-muted)] mt-0.5">
+                          Checks tool responses and structured formatting before delivering final answers.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => updateAnswerChecker({ mode: 'platform' })}
+                        className={`min-h-[56px] text-left rounded-lg border px-3 py-2.5 transition-colors ${
+                          config.models.answer_checker.mode === 'platform'
+                            ? 'border-[var(--imp-color-primary)] bg-[var(--imp-color-primary-subtle,rgba(59,130,246,0.1))]'
+                            : 'border-[var(--imp-color-border)] bg-[var(--imp-color-surface)]'
+                        }`}
+                      >
+                        <div className="text-xs font-semibold text-[var(--imp-color-text)]">
+                          Platform default (Recommended)
+                        </div>
+                        <div className="text-[11px] text-[var(--imp-color-text-muted)] mt-0.5">
+                          Guaranteed JSON schema reliability at minimal cost.
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => updateAnswerChecker({ mode: 'custom' })}
+                        className={`min-h-[56px] text-left rounded-lg border px-3 py-2.5 transition-colors ${
+                          config.models.answer_checker.mode === 'custom'
+                            ? 'border-[var(--imp-color-primary)] bg-[var(--imp-color-primary-subtle,rgba(59,130,246,0.1))]'
+                            : 'border-[var(--imp-color-border)] bg-[var(--imp-color-surface)]'
+                        }`}
+                      >
+                        <div className="text-xs font-semibold text-[var(--imp-color-text)]">
+                          Custom model
+                        </div>
+                        <div className="text-[11px] text-[var(--imp-color-text-muted)] mt-0.5">
+                          Requires verified structured JSON output support.
+                        </div>
+                      </button>
+                    </div>
+
+                    {config.models.answer_checker.mode === 'custom' && (
+                      <div className="space-y-3 pt-1">
+                        <div className="grid grid-cols-1 md:grid-cols-[1fr_180px] gap-3 items-start">
+                          <Field
+                            label="Checker model (structured JSON required)"
+                            controlId="byollm-slot-answer-checker"
+                          >
+                            {({ id }) => (
+                              <ModelPicker
+                                id={id}
+                                label="Answer Checker"
+                                provider={config.models.answer_checker.provider}
+                                model={config.models.answer_checker.model}
+                                models={catalogModels}
+                                connectedProviders={connectedProviders}
+                                loading={loadingCatalog}
+                                requiresStructured
+                                onChange={(provider, model) =>
+                                  updateAnswerChecker({
+                                    provider,
+                                    model,
+                                    verified_structured_output: false,
+                                  })
+                                }
+                                onRefresh={() => void loadCatalog(connectedProviders, true)}
+                              />
+                            )}
+                          </Field>
+
+                          <Field label="Reasoning effort" controlId="byollm-effort-checker">
+                            {({ id }) => (
                               <select
-                                value={purposeModel}
-                                onChange={e => handlePurposeModelChange(key, e.target.value)}
-                                className="w-full sm:w-64 bg-gray-800 border border-gray-700 rounded-lg px-3 py-1.5 text-xs text-gray-200 focus:outline-none focus:border-blue-500 transition-colors"
+                                id={id}
+                                value={config.models.answer_checker.reasoning_effort || 'auto'}
+                                onChange={(e) =>
+                                  updateAnswerChecker({
+                                    reasoning_effort: e.target.value as ReasoningEffort,
+                                  })
+                                }
+                                className="w-full min-h-[44px] rounded-lg border border-[var(--imp-color-border)] bg-[var(--imp-color-surface)] px-3 text-xs text-[var(--imp-color-text)] focus:border-[var(--imp-color-primary)] focus:outline-none"
                               >
-                                {providerModels.map(m => (
-                                  <option key={m} value={m}>{m}</option>
+                                {REASONING_EFFORT_OPTIONS.map((opt) => (
+                                  <option key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                  </option>
                                 ))}
                               </select>
                             )}
+                          </Field>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-3">
+                          <button
+                            type="button"
+                            disabled={
+                              verifyingChecker ||
+                              !config.models.answer_checker.provider ||
+                              !config.models.answer_checker.model
+                            }
+                            onClick={() => void handleVerifyAnswerChecker()}
+                            className="min-h-[44px] inline-flex items-center gap-1.5 rounded-lg border border-[var(--imp-color-border)] bg-[var(--imp-color-surface)] px-3.5 py-2 text-xs font-medium text-[var(--imp-color-text)] hover:border-[var(--imp-color-primary)] disabled:opacity-50"
+                          >
+                            <ShieldCheck className="h-3.5 w-3.5 text-[var(--imp-color-primary)]" />
+                            {verifyingChecker ? 'Verifying JSON output…' : 'Verify structured output'}
+                          </button>
+
+                          {config.models.answer_checker.verified_structured_output && (
+                            <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-400">
+                              <CheckCircle2 className="h-4 w-4" />
+                              Structured JSON verified
+                            </span>
+                          )}
+                        </div>
+
+                        {verifyingChecker && (
+                          <ActionProgress label="Testing model structured JSON output compliance…" />
+                        )}
+
+                        {checkerVerifyNote && (
+                          <div
+                            className={`rounded-lg border px-3 py-2 text-xs ${
+                              checkerVerifyNote.ok
+                                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                                : 'border-amber-500/30 bg-amber-500/10 text-amber-200'
+                            }`}
+                          >
+                            {checkerVerifyNote.message}
                           </div>
                         )}
-                        {/* Tool Choice per purpose */}
-                        {isCustomPurpose && (
-                          <div className="pl-1 mt-1">
-                            <label className="block text-[11px] text-gray-500 mb-1">Tool Choice</label>
-                            <select
-                              value={config.purpose?.[key as keyof typeof config.purpose]?.tool_choice ?? 'auto'}
-                              onChange={e => handlePurposeToolChoiceChange(key, e.target.value)}
-                              className="w-full sm:w-48 bg-gray-800 border border-gray-700 rounded-lg px-2 py-1 text-xs text-gray-200 focus:outline-none focus:border-blue-500"
-                            >
-                              <option value="auto">Auto, model decides</option>
-                              <option value="required">Required, must use tools</option>
-                              <option value="none">None, text only, no tools</option>
-                            </select>
-                          </div>
-                        )}
-                        {/* Divider between rows (not after last) */}
-                        {key !== 'navigate' && <div className="border-t border-gray-800/70 mt-2" />}
                       </div>
+                    )}
+                  </div>
+                </div>
+
+                {savingModels && <ActionProgress label="Saving model routing to your account…" />}
+
+                <div className="flex items-center justify-end pt-1">
+                  <button
+                    type="button"
+                    disabled={savingModels}
+                    onClick={() => void handleSaveModels()}
+                    className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-[var(--imp-color-primary)] px-5 py-2.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    {savingModels ? 'Saving…' : 'Save model routing'}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* TAB 3: FALLBACK & VAULT */}
+        {activeTab === 'fallback' && (
+          <div className="space-y-4">
+            <div className="space-y-2.5">
+              <div className="text-xs font-semibold uppercase tracking-wider text-[var(--imp-color-text-muted)]">
+                Error &amp; Outage Fallback Policy
+              </div>
+              <p className="text-xs text-[var(--imp-color-text-subtle)]">
+                Choose what happens if your connected provider returns a rate limit, billing error, or outage.
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <button
+                  type="button"
+                  disabled={savingFallback}
+                  onClick={() => void handleSelectFallback('platform')}
+                  className={`min-h-[84px] text-left rounded-xl border p-4 transition-all ${
+                    config.fallback_mode === 'platform'
+                      ? 'border-[var(--imp-color-primary)] bg-[var(--imp-color-primary-subtle,rgba(59,130,246,0.1))] ring-1 ring-[var(--imp-color-primary)]/30'
+                      : 'border-[var(--imp-color-border)] bg-[var(--imp-color-surface-2,rgba(255,255,255,0.02))]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--imp-color-text)]">
+                      <ShieldCheck className="h-4 w-4 text-emerald-400" />
+                      Imperal Cloud Fallback
+                    </span>
+                    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-400">
+                      Default
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-xs text-[var(--imp-color-text-muted)]">
+                    Automatically falls back to Imperal Cloud models if your provider fails so tasks stay uninterrupted.
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={savingFallback}
+                  onClick={() => void handleSelectFallback('error')}
+                  className={`min-h-[84px] text-left rounded-xl border p-4 transition-all ${
+                    config.fallback_mode === 'error'
+                      ? 'border-amber-500/60 bg-amber-500/10 ring-1 ring-amber-500/30'
+                      : 'border-[var(--imp-color-border)] bg-[var(--imp-color-surface-2,rgba(255,255,255,0.02))]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--imp-color-text)]">
+                      <ShieldAlert className="h-4 w-4 text-amber-400" />
+                      Strict Error (No Fallback)
+                    </span>
+                    {config.fallback_mode === 'error' && (
+                      <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-medium text-amber-300">
+                        Active
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1.5 text-xs text-[var(--imp-color-text-muted)]">
+                    Stop immediately with a clear error explanation if your provider fails. Never falls back to Imperal Cloud.
+                  </p>
+                </button>
+              </div>
+              {savingFallback && <ActionProgress label="Updating fallback policy…" />}
+            </div>
+
+            {/* Security & Account Sync card */}
+            <div className="rounded-xl border border-[var(--imp-color-border)] bg-[var(--imp-color-surface-2,rgba(255,255,255,0.02))] p-4 space-y-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[var(--imp-color-text)]">
+                <Shield className="h-4 w-4 text-emerald-400" />
+                Vault-Only Secret Storage
+              </div>
+              <ul className="space-y-1 text-xs text-[var(--imp-color-text-muted)] list-disc pl-4">
+                <li>Your API keys are write-only in your personal Imperal Vault scope and never returned to the browser.</li>
+                <li>Only non-secret status metadata (connected state and model routing) is displayed in Settings.</li>
+                <li>Changes sync automatically across Imperal Panel, Webbee Desktop, Terminal, and Telegram.</li>
+              </ul>
+              {connectedProviders.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {connectedProviders.map((pid) => {
+                    const meta = BYOLLM_PROVIDERS.find((p) => p.id === pid);
+                    return (
+                      <span
+                        key={pid}
+                        className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] text-emerald-300"
+                      >
+                        <CheckCircle2 className="h-3 w-3" />
+                        {meta?.name ?? pid}
+                      </span>
                     );
                   })}
                 </div>
               )}
             </div>
 
-            {/* Separator */}
-            <div className="border-t border-gray-800" />
+            {/* Danger zone: Reset all BYOLLM */}
+            <div className="rounded-xl border border-red-500/25 bg-red-500/5 p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 max-w-md">
+                <AlertTriangle className="h-4 w-4 text-red-400 shrink-0 mt-0.5" />
+                <div>
+                  <div className="text-xs font-semibold text-[var(--imp-color-text)]">
+                    Reset all BYOLLM settings &amp; remove Vault keys
+                  </div>
+                  <p className="text-[11px] text-[var(--imp-color-text-muted)] mt-0.5">
+                    Deletes all stored provider API keys from your personal Vault and restores Imperal Cloud defaults.
+                  </p>
+                </div>
+              </div>
 
-            {/* Fallback policy */}
-            <div>
-              <span className="block text-xs text-gray-400 mb-2">If my LLM is unavailable:</span>
-              <div className="space-y-2">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="llm_fallback"
-                    checked={config.fallback === 'platform'}
-                    onChange={() => setConfig(prev => ({ ...prev, fallback: 'platform' }))}
-                    className="accent-blue-500"
-                  />
-                  <span className="text-sm text-gray-300">Fall back to Platform</span>
-                  <span className="text-xs text-gray-600">(LLM Fee applies)</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="llm_fallback"
-                    checked={config.fallback === 'error'}
-                    onChange={() => setConfig(prev => ({ ...prev, fallback: 'error' }))}
-                    className="accent-blue-500"
-                  />
-                  <span className="text-sm text-gray-300">Show error</span>
-                  <span className="text-xs text-gray-600">(never use Platform LLM)</span>
-                </label>
+              <div className="flex items-center gap-2">
+                {confirmReset && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmReset(false)}
+                    className="min-h-[44px] px-3 text-xs text-[var(--imp-color-text-muted)] hover:text-[var(--imp-color-text)]"
+                  >
+                    Cancel
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={resetting}
+                  onClick={() => void handleResetAll()}
+                  className={`min-h-[44px] inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-medium transition-colors ${
+                    confirmReset
+                      ? 'border-red-500 bg-red-500/20 text-red-200'
+                      : 'border-red-500/40 text-red-300 hover:bg-red-500/10'
+                  }`}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  {resetting
+                    ? 'Resetting…'
+                    : confirmReset
+                      ? 'Confirm full reset'
+                      : 'Reset BYOLLM'}
+                </button>
               </div>
             </div>
           </div>
         )}
-
-        {/* Save button */}
-        <div className="pt-1">
-          <button
-            onClick={handleSave}
-            disabled={saving}
-            className="px-4 py-2 text-sm rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-medium transition-colors disabled:opacity-50"
-          >
-            {saving ? 'Saving…' : 'Save'}
-          </button>
-        </div>
-
-        {/* Usage stats */}
-        <div className="border-t border-gray-800 pt-4">
-          <span className="text-xs font-medium text-gray-400 uppercase tracking-wider">Your Usage This Month</span>
-          {usageLoading ? (
-            <div className="mt-2 flex items-center gap-2 text-xs text-gray-600">
-              <div className="animate-spin w-3 h-3 border border-gray-700 border-t-gray-500 rounded-full" />
-              Loading…
-            </div>
-          ) : usage ? (
-            <div className="mt-2 bg-gray-800/60 border border-gray-700/60 rounded-lg p-3 space-y-2">
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div className="bg-gray-900/60 rounded-md p-2">
-                  <p className="text-gray-500 text-[10px] mb-0.5">Total Actions</p>
-                  <p className="text-gray-200 font-medium tabular-nums">{usage.total_actions.toLocaleString()}</p>
-                  <p className="text-gray-600 text-[9px] mt-0.5">All AI actions you performed</p>
-                </div>
-                <div className="bg-gray-900/60 rounded-md p-2">
-                  <p className="text-gray-500 text-[10px] mb-0.5">Your LLM (BYOLLM)</p>
-                  <p className="text-green-300 font-medium tabular-nums">{usage.byollm_actions.toLocaleString()}</p>
-                  <p className="text-gray-600 text-[9px] mt-0.5">Actions using your own API key</p>
-                </div>
-                <div className="bg-gray-900/60 rounded-md p-2">
-                  <p className="text-gray-500 text-[10px] mb-0.5">Platform LLM</p>
-                  <p className="text-blue-300 font-medium tabular-nums">{usage.platform_actions.toLocaleString()}</p>
-                  <p className="text-gray-600 text-[9px] mt-0.5">Actions using Imperal Cloud LLM</p>
-                </div>
-                <div className="bg-gray-900/60 rounded-md p-2">
-                  <p className="text-gray-500 text-[10px] mb-0.5">Tokens Used</p>
-                  <p className="text-gray-300 font-medium tabular-nums">{formatTokens(usage.tokens_in)} in / {formatTokens(usage.tokens_out)} out</p>
-                  <p className="text-gray-600 text-[9px] mt-0.5">LLM input and output tokens consumed</p>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <p className="mt-2 text-xs text-gray-600">No usage data available</p>
-          )}
-        </div>
-
       </div>
     </section>
   );
