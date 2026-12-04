@@ -1,5 +1,5 @@
-# Imperal Cloud — Security Disclosure Policy (RFC 9116)
-# Imperal — The Ecosystem for AI, Agents, and People.
+# Imperal Cloud - Security Disclosure Policy (RFC 9116)
+# Imperal - The Ecosystem for AI, Agents, and People.
 #
 # Platform security capabilities include two-step action consent,
 # vault-held secrets, role-based access control, PII redaction,

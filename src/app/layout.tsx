@@ -54,6 +54,19 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   }
 
   const agency = agencyInfo ? { theme: agencyInfo.theme } : null;
+  const analyticsSrc = process.env.NEXT_PUBLIC_ANALYTICS_SCRIPT_SRC?.trim();
+  const analyticsSiteIdRaw = process.env.NEXT_PUBLIC_ANALYTICS_SITE_ID?.trim();
+  const analyticsCollector =
+    process.env.NEXT_PUBLIC_ANALYTICS_COLLECTOR_URL?.trim() || '/t/collect';
+  const analyticsInitConfig = analyticsSiteIdRaw
+    ? JSON.stringify({
+        siteId: /^\d+$/.test(analyticsSiteIdRaw)
+          ? Number(analyticsSiteIdRaw)
+          : analyticsSiteIdRaw,
+        collectorUrl: analyticsCollector,
+        debug: false,
+      })
+    : null;
 
   return (
     <html
@@ -70,8 +83,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <ToastProvider>{children}</ToastProvider>
           </ThemeProvider>
         </ThemeRoot>
-        {process.env.NEXT_PUBLIC_ANALYTICS_SCRIPT_SRC ? (
-          <Script src={process.env.NEXT_PUBLIC_ANALYTICS_SCRIPT_SRC} strategy="afterInteractive" />
+        {analyticsSrc ? (
+          <>
+            <Script src={analyticsSrc} strategy="afterInteractive" />
+            {analyticsInitConfig ? (
+              <Script id="panel-analytics" strategy="afterInteractive">
+                {`window.whm=window.whm||function(){(window.whm.q=window.whm.q||[]).push(arguments)};whm('init',${analyticsInitConfig});`}
+              </Script>
+            ) : null}
+          </>
         ) : null}
       </body>
     </html>

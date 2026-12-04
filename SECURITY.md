@@ -1,6 +1,6 @@
-# Security Policy — Imperal Panel
+# Security Policy - Imperal Panel
 
-Security and user sovereignty are foundational to **Imperal — The Ecosystem for AI, Agents, and People**. We welcome responsible vulnerability reports from security researchers, users, and contributors.
+Security and user sovereignty are foundational to **Imperal - The Ecosystem for AI, Agents, and People**. We welcome responsible vulnerability reports from security researchers, users, and contributors.
 
 ## Supported Versions
 
@@ -9,7 +9,7 @@ Only the latest release on the `main` branch of `imperal-panel` is actively supp
 | Version | Supported |
 | :--- | :--- |
 | Latest (`main`) | Yes |
-| Older snapshots / forks | No — please upgrade to the latest `main` release |
+| Older snapshots / forks | No - please upgrade to the latest `main` release |
 
 ## Reporting a Vulnerability
 

@@ -2,102 +2,78 @@
 
 # 🐝 Imperal Panel (`imperal-panel`)
 
-### Imperal — The Ecosystem for AI, Agents, and People.
+### Part of Imperal - The Ecosystem for AI, Agents, and People
 
-**The open-source web workspace for [Imperal Cloud](https://imperal.io) — where people, autonomous AI agents, and modular cloud extensions work together in one unified, themeable interface. Powered by [ICNLI](https://icnli.org), rendered with [`@imperal/ui-kit`](https://github.com/imperalcloud/imperal-ui-kit) and [`@imperal/design-tokens`](https://github.com/imperalcloud/imperal-design-tokens), and extended with [`imperal-sdk`](https://github.com/imperalcloud/imperal-sdk).**
+**The open-source web workspace for Imperal Cloud: chat with Webbee, run modular Python extensions, coordinate agents, and approve sensitive actions in one themeable interface powered by ICNLI.**
 
-[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg?style=flat-square)](LICENSE)
-[![UI Kit: Apache-2.0](https://img.shields.io/badge/%40imperal%2Fui--kit-Apache--2.0-22c55e?style=flat-square)](https://github.com/imperalcloud/imperal-ui-kit)
-[![Design Tokens: Apache-2.0](https://img.shields.io/badge/%40imperal%2Fdesign--tokens-Apache--2.0-22c55e?style=flat-square)](https://github.com/imperalcloud/imperal-design-tokens)
-[![SDK: imperal-sdk](https://img.shields.io/badge/SDK-imperal--sdk-FFB800?style=flat-square)](https://github.com/imperalcloud/imperal-sdk)
-[![Protocol: ICNLI](https://img.shields.io/badge/Protocol-ICNLI%20CC%20BY--SA%204.0-ff6b00?style=flat-square)](https://icnli.org)
-[![Docs](https://img.shields.io/badge/Docs-docs.imperal.io-00afd7?style=flat-square)](https://docs.imperal.io)
+[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
+[![Next.js](https://img.shields.io/badge/Next.js-15-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org)
+[![React](https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=white)](https://react.dev)
+[![Protocol: ICNLI](https://img.shields.io/badge/protocol-ICNLI-ff6b00)](https://icnli.org)
+[![Docs](https://img.shields.io/badge/docs-imperal.io-00afd7)](https://docs.imperal.io)
+[![Imperal Ecosystem](https://img.shields.io/badge/Imperal-Ecosystem-FFB800)](https://imperal.io)
 
-[Live Panel](https://panel.imperal.io) · [Documentation](https://docs.imperal.io) · [Imperal Cloud](https://imperal.io) · [ICNLI Protocol](https://icnli.org) · [Security Policy](SECURITY.md)
+[Live Panel](https://panel.imperal.io) · [Documentation](https://docs.imperal.io) · [ICNLI Protocol](https://icnli.org) · [Imperal Cloud](https://imperal.io) · [Security Policy](SECURITY.md)
 
 </div>
 
 ---
 
-## 🌐 Why Imperal Panel?
+## 🌐 One ecosystem, one workspace
 
-Modern AI tools scatter your work across disconnected chat windows, CLI scripts, admin dashboards, and brittle SaaS integrations. **Imperal — The Ecosystem for AI, Agents, and People** brings them into one open, composable workspace:
+Imperal is one ecosystem that unites AI, agents, and people, and [ICNLI](https://icnli.org) is the open protocol that ties every surface together. **Imperal Panel** is its browser workspace: the place where people chat with Webbee, track live agent work, browse and configure extensions built with [`imperal-sdk`](https://github.com/imperalcloud/imperal-sdk), and inspect every action before it runs.
 
-- **One Workspace for Humans & Agents:** Chat with **Webbee**, coordinate active agents and conversations, inspect live activity timelines, and manage extensions from a single web console.
-- **Declarative Extension UI Without Frontend Boilerplate:** Every app built with [`imperal-sdk`](https://github.com/imperalcloud/imperal-sdk) renders rich cards, tables, forms, charts, and interactive dialogs automatically through [`@imperal/ui-kit`](https://github.com/imperalcloud/imperal-ui-kit) and [`@imperal/design-tokens`](https://github.com/imperalcloud/imperal-design-tokens).
-- **Bring Your Own LLM (BYOLLM):** Configure your own API key in Settings for supported providers — Anthropic, OpenAI, Google, or custom OpenAI-compatible endpoints — with per-purpose overrides (`Routing`, `Execution`, `Navigate`), thinking mode controls, connection/tool-calling tests, and server-side encrypted key storage.
-- **Built-In Human-in-the-Loop Security:** Explicit two-step approval gates for sensitive actions, vault-backed secret storage, comprehensive activity audit trails, and role-based access control.
-- **Multi-Surface Continuity:** Start a task in the web panel, continue in your terminal with [Webbee Code](https://github.com/imperalcloud/webbee-code) or [imperal-mcp](https://github.com/imperalcloud/imperal-mcp), and receive live updates on Telegram — all on one shared account.
-- **White-Label & Multi-Theme Ready:** Full light/dark mode and agency theming driven by [`@imperal/design-tokens`](https://github.com/imperalcloud/imperal-design-tokens) CSS custom properties.
+What the panel brings together today:
+
+- **One workspace for humans and agents.** Switch between Assistant chat, Conversations, Agents, Operations, Activity, Marketplace, and installed Extensions from a single shell.
+- **Declarative extension UI without frontend boilerplate.** Extensions built with [`imperal-sdk`](https://github.com/imperalcloud/imperal-sdk) render cards, tables, forms, charts, timelines, and dialogs through [`@imperal/ui-kit`](https://github.com/imperalcloud/imperal-ui-kit) and [`@imperal/design-tokens`](https://github.com/imperalcloud/imperal-design-tokens).
+- **Human-in-the-loop approval gates.** Sensitive, destructive, external, and billing-related tool actions present interactive confirmation cards before execution.
+- **Bring Your Own LLM (BYOLLM) in Settings.** Configure your own API key for Anthropic, OpenAI, Google, or a custom OpenAI-compatible endpoint, test connectivity and tool calling, set per-purpose overrides (`Routing`, `Execution`, `Navigate`), and choose fallback behavior.
+- **Multi-surface continuity.** Start a task in the web panel, continue in your terminal with [Webbee Code](https://github.com/imperalcloud/webbee-code) or [imperal-mcp](https://github.com/imperalcloud/imperal-mcp), and follow progress on Telegram under one shared account.
+- **White-label themes and dark mode.** Light, dark, and auto modes plus runtime agency theming driven by [`@imperal/design-tokens`](https://github.com/imperalcloud/imperal-design-tokens).
 
 ---
 
-## 🏗️ Ecosystem Architecture
-
-Imperal Panel is the browser face of the modular Imperal open-source ecosystem:
+## 🏗️ Architecture
 
 ```text
-┌─────────────────────────────────────────────────────────────────────────┐
-│                      Imperal Panel (imperal-panel)                      │
-│          Next.js · React 19 · TypeScript · Multi-Theme Workspace        │
-├───────────────────────────────────┬─────────────────────────────────────┤
-│        @imperal/ui-kit            │       @imperal/design-tokens        │
-│ Declarative UINode -> React       │ Canonical CSS tokens, themes &      │
-│ renderer (Apache-2.0)             │ semantic presets (Apache-2.0)       │
-└──────────────────┬────────────────┴──────────────────┬──────────────────┘
-                   │         HTTPS / SSE API           │
-                   ▼                                   ▼
-┌─────────────────────────────────────────────────────────────────────────┐
-│                         Imperal Cloud Gateway                           │
-│        Auth · Sessions · Vault Secrets · Extension Registry · Billing   │
-└───────────────────────────────────┬─────────────────────────────────────┘
-                                    │
-         ┌──────────────────────────┼──────────────────────────┐
-         ▼                          ▼                          ▼
-┌──────────────────┐      ┌──────────────────┐      ┌──────────────────┐
-│   imperal-sdk    │      │   webbee-code    │      │   imperal-mcp    │
-│ Python Cloud Apps│      │ Terminal Agent   │      │ IDE / CLI Bridge │
-│   (AGPL-3.0)     │      │    (GPL-3.0)     │      │   (Open Source)  │
-└──────────────────┘      └──────────────────┘      └──────────────────┘
++-----------------------------------------------------------------------+
+|                    Imperal Panel (imperal-panel)                      |
+|        Next.js 15 · React 19 · TypeScript · Multi-Theme Shell         |
++----------------------------------+------------------------------------+
+|        @imperal/ui-kit           |       @imperal/design-tokens       |
+| Declarative UINode -> React      | Canonical CSS tokens and themes    |
+| renderer (Apache-2.0)            | (Apache-2.0)                       |
++----------------+-----------------+------------------+-----------------+
+                 |           HTTPS / SSE API          |
+                 v                                    v
++-----------------------------------------------------------------------+
+|                         Imperal Cloud Gateway                         |
+|      Auth · Sessions · Vault Secrets · Extension Registry · Billing   |
++----------------------------------+------------------------------------+
+                                   |
+       +---------------------------+---------------------------+
+       v                           v                           v
++---------------+          +---------------+          +---------------+
+|  imperal-sdk  |          |  webbee-code  |          |  imperal-mcp  |
+| Python Apps   |          | Terminal Agent|          | IDE/CLI Bridge|
+|  (AGPL-3.0)   |          |   (GPL-3.0)   |          | (GPL-3.0-only)|
++---------------+          +---------------+          +---------------+
 ```
 
-### The Imperal Open-Source Ecosystem
+---
 
-Imperal Panel is built directly on top of — and designed to work seamlessly with — our open-source platform packages:
+## ✨ Shipped capabilities
 
-| Component | Repository | License | Role in the Ecosystem |
-| :--- | :--- | :--- | :--- |
-| **Imperal Panel** | [`imperalcloud/imperal-panel`](https://github.com/imperalcloud/imperal-panel) | **AGPL-3.0** | Web workspace for conversations, agents, extensions, BYOLLM, and team operations |
-| **Imperal UI Kit** | [`imperalcloud/imperal-ui-kit`](https://github.com/imperalcloud/imperal-ui-kit) | **Apache-2.0** | Declarative React component renderer (`DCard`, `DDataTable`, `DForm`, `DChart`, `DDialog`, `DAvatar`, and 40+ UI primitives) |
-| **Imperal Design Tokens** | [`imperalcloud/imperal-design-tokens`](https://github.com/imperalcloud/imperal-design-tokens) | **Apache-2.0** | Canonical design tokens, accessible light/dark palettes, semantic utilities, and theme presets |
-| **Imperal Quantum SDK** | [`imperalcloud/imperal-sdk`](https://github.com/imperalcloud/imperal-sdk) · [PyPI](https://pypi.org/project/imperal-sdk/) | **AGPL-3.0** | Zero-manifest Python SDK for building AI tools and extensions that render natively in Imperal Panel |
-| **Webbee Code** | [`imperalcloud/webbee-code`](https://github.com/imperalcloud/webbee-code) · [PyPI](https://pypi.org/project/webbee/) | **GPL-3.0** | Open-source terminal coding agent connected to the same workspace and memory |
-| **Imperal MCP** | [`imperalcloud/imperal-mcp`](https://github.com/imperalcloud/imperal-mcp) · [PyPI](https://pypi.org/project/imperal-mcp/) | **Open Source** | MCP bridge connecting Claude Code, Cursor, Codex, and other clients to Imperal Cloud |
+- **Workspace rooms:** Conversations, Agents, Operations, Activity, Marketplace, Settings, Connections, and per-extension views.
+- **Live SSE streaming and timelines:** Real-time streaming for assistant replies, step activity timelines, and interactive approval cards.
+- **Extension marketplace and vault secrets:** Public marketplace browsing, app installation, and write-only per-extension secret configuration backed by the platform vault.
+- **BYOLLM settings control:** Provider selection, encrypted key storage, connection and tool-calling checks, thinking mode controls, and per-purpose model overrides.
+- **Responsive layout:** Accessible light and dark token scales tested across desktop, tablet, and mobile viewports.
 
 ---
 
-## ✨ Key Features
-
-- **Unified Workspace Rooms:** Switch cleanly between Conversations, Agents, Operations, Activity, Marketplace, and installed Extensions.
-- **Live Streaming & Interactive Cards:** Real-time Server-Sent Events (SSE) streaming for agent responses, step activity timelines, interactive confirmation cards, and declarative UI rendered via [`@imperal/ui-kit`](https://github.com/imperalcloud/imperal-ui-kit).
-- **Extension Marketplace & Secret Manager:** Install community or private [`imperal-sdk`](https://github.com/imperalcloud/imperal-sdk) extensions and configure per-extension secrets without exposing credentials in browser state.
-- **BYOLLM Settings Control:** Manage your own provider key in Settings (Anthropic, OpenAI, Google, or custom OpenAI-compatible endpoint), test connectivity and tool calling, configure per-purpose overrides (`Routing`, `Execution`, `Navigate`), and choose fallback behavior (`platform` or `error`).
-- **Enterprise Theme & Brand System:** Built-in light and dark themes plus runtime agency theming powered by [`@imperal/design-tokens`](https://github.com/imperalcloud/imperal-design-tokens).
-- **Responsive Multi-Viewport Workspace:** Token-backed light/dark contrast scales and responsive layouts across desktop, tablet, and mobile viewports.
-
----
-
-## 🗺️ Roadmap
-
-Planned enhancements currently in development *(coming)*:
-
-- **One-Click BYOLLM Onboarding & More Providers *(coming)*:** OpenRouter OAuth connection and Groq provider support.
-- **Live Capability-Filtered Model Catalogs *(coming)*:** Dynamic model discovery replacing static provider dropdowns.
-- **Expanded Role & Reasoning Controls *(coming)*:** Dedicated `main`, `quick`, `reasoning`, and `verification` model slots plus granular reasoning-effort selectors.
-
----
-
-## 🚀 Quick Start (Local Development & Self-Hosting)
+## 🚀 Quick start (local development & self-hosting)
 
 ### Prerequisites
 
@@ -105,7 +81,7 @@ Planned enhancements currently in development *(coming)*:
 - A running Imperal Gateway instance (or your Imperal Cloud API endpoint)
 - Redis for session state
 
-### 1. Clone and Install
+### 1. Clone and install
 
 ```bash
 git clone https://github.com/imperalcloud/imperal-panel.git
@@ -113,7 +89,7 @@ cd imperal-panel
 npm ci
 ```
 
-### 2. Configure Environment
+### 2. Configure environment
 
 Copy the example environment file and point it at your gateway and Redis instance:
 
@@ -121,15 +97,15 @@ Copy the example environment file and point it at your gateway and Redis instanc
 cp .env.example .env.local
 ```
 
-Inspect `.env.example` for the supported environment variables (gateway URL, public origin, Redis connection, optional analytics proxy URL, and session configuration). Never commit `.env.local`.
+Review `.env.example` for gateway URLs, public app URL, Redis settings, optional first-party analytics variables (`ANALYTICS_PROXY_URL`, `NEXT_PUBLIC_ANALYTICS_SCRIPT_SRC`, `NEXT_PUBLIC_ANALYTICS_SITE_ID`), and session prefixes. Never commit `.env.local`.
 
-### 3. Run Locally
+### 3. Run and verify
 
 ```bash
 # Development server (http://localhost:3000)
 npm run dev
 
-# Type-check & unit tests
+# Type-check and unit tests
 npx tsc --noEmit
 npm test
 
@@ -140,33 +116,39 @@ npm start
 
 ---
 
-## 🔒 Security & Trust by Design
+## 🔒 Security and privacy
 
-Imperal Panel is designed for real operational work where safety and user control are non-negotiable:
-
-- **Two-Step Consent & Approval Gates:** Sensitive, destructive, external, and billing-impacting actions require explicit human confirmation before execution.
-- **Vault-Held Secrets:** API keys, extension credentials, and BYOLLM keys are stored encrypted server-side and are never returned in plaintext to browser storage or client JavaScript.
-- **Audit Trail:** User and agent actions, approvals, and configuration changes are logged in a structured audit history.
-- **PII & Secret Redaction:** Credentials, tokens, and sensitive fields are masked at boundaries to prevent accidental leakage.
-- **Scoped Access & Tenant Isolation:** Role-based permissions, session verification, and strict per-user / per-tenant boundaries across all API routes.
-
-Read our full [Security Policy (`SECURITY.md`)](SECURITY.md) or check [`/.well-known/security.txt`](https://panel.imperal.io/.well-known/security.txt).
+- **Two-step consent:** High-impact, destructive, external, and billing actions require explicit confirmation through interactive approval cards.
+- **Vault-held secrets:** User LLM keys and extension secrets are write-only from the browser and never returned in plaintext to client JavaScript.
+- **Audit trail and redaction:** Account actions, approvals, settings updates, and tool invocations are logged with PII and secret redaction.
+- **Vulnerability disclosure:** Report security issues privately to `support@imperal.io`; see [SECURITY.md](SECURITY.md) and [`/.well-known/security.txt`](public/.well-known/security.txt).
 
 ---
 
-## 🤝 Contributing & Licensing
+## 🌐 The Imperal ecosystem
 
-Contributions, bug reports, and pull requests are welcome!
+Imperal is one ecosystem that unites AI, agents, and people. Imperal Panel is its web workspace.
 
-- **Imperal Panel** is free and open-source software licensed under the **GNU Affero General Public License v3.0 (`AGPL-3.0`)**. See [LICENSE](LICENSE) and [NOTICE](NOTICE) for full terms and third-party attributions.
-- Our reusable UI and styling packages — [`@imperal/ui-kit`](https://github.com/imperalcloud/imperal-ui-kit) and [`@imperal/design-tokens`](https://github.com/imperalcloud/imperal-design-tokens) — are permissively licensed under **Apache-2.0**, so you can freely adopt Imperal's declarative components and design system in any project.
-- Extensions built with [`imperal-sdk`](https://github.com/imperalcloud/imperal-sdk) follow the open [ICNLI Protocol](https://icnli.org) (`CC BY-SA 4.0`).
+| Part | What it is | License |
+| :--- | :--- | :--- |
+| [Imperal Cloud](https://imperal.io) | The platform: accounts, memory, apps, and the marketplace | Service |
+| **[imperal-panel](https://github.com/imperalcloud/imperal-panel)** 📍 you are here | The open web workspace for people and agents | AGPL-3.0 |
+| [Webbee Code](https://github.com/imperalcloud/webbee-code) | The open-source terminal coding agent | GPL-3.0-or-later |
+| [imperal-mcp](https://github.com/imperalcloud/imperal-mcp) | Memory, a code map, undo, and a fact check for Claude Code, Cursor, Codex, Gemini CLI, and other MCP clients | GPL-3.0-only |
+| [imperal-sdk](https://github.com/imperalcloud/imperal-sdk) | The Python SDK for apps and extensions | AGPL-3.0-only |
+| [@imperal/ui-kit](https://github.com/imperalcloud/imperal-ui-kit) | The React renderer for declarative UI | Apache-2.0 |
+| [@imperal/design-tokens](https://github.com/imperalcloud/imperal-design-tokens) | Shared design tokens and theme presets | Apache-2.0 |
+| [ICNLI](https://icnli.org) | The open protocol of the ecosystem | CC BY-SA 4.0 |
 
 ---
+
+## 📜 License
+
+Imperal Panel is licensed under the **GNU Affero General Public License v3.0** (`AGPL-3.0`). See [LICENSE](LICENSE) and [NOTICE](NOTICE) for full license and attribution details.
 
 <div align="center">
 
-**Imperal — The Ecosystem for AI, Agents, and People.**  
-Built with 💛 and 🐝 by [Imperal Cloud](https://imperal.io) and the open-source community.
+**Imperal - The Ecosystem for AI, Agents, and People.**  
+Created by Valentin Scerbacov and built with 🐝 at [Imperal](https://imperal.io).
 
 </div>
