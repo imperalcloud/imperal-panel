@@ -14,11 +14,14 @@ export async function getImperalId(session: SessionUser): Promise<string | null>
 
   // Resolve by email from Auth Gateway
   if (!session.email) return null
+  // The gateway's search matches substrings of the email and of the id, so the first hit can be ANOTHER
+  // user (a@x.com finds aa@x.com). Only an exact, case-insensitive email match is this session's user.
+  const email = session.email.trim().toLowerCase()
   try {
-    const data = await gwGet(`/v1/users?search=${encodeURIComponent(session.email)}&limit=1`)
-    if (data?.items?.length > 0) {
-      return data.items[0].imperal_id || null
-    }
+    const data = await gwGet(`/v1/users?search=${encodeURIComponent(session.email)}&limit=20`)
+    const items: Array<{ email?: string; imperal_id?: string }> = Array.isArray(data?.items) ? data.items : []
+    const own = items.find((u) => String(u?.email || '').trim().toLowerCase() === email)
+    return own?.imperal_id || null
   } catch {}
   return null
 }
